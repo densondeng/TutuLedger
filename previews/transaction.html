@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图图记账本 · 交易详情设计预览</title>
+<style>
+*{box-sizing:border-box}
+:root{--desk:#edf0ee;--ink:#172722;--quiet:#586863;--sheet:#fff;--edge:#d5dcd8;--pick:#176452;--on:#fff}
+body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.5 system-ui,"Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
+body.night{--desk:#101415;--ink:#f3f6f4;--quiet:#b6bfba;--sheet:#202829;--edge:#364341;--pick:#96e5c3;--on:#10372d;color-scheme:dark}
+button,input{font:inherit;color:inherit}button{padding:0;background:none;cursor:pointer;border:0;touch-action:manipulation}
+button:focus-visible{outline:3px solid #da9947;outline-offset:2px}
+svg{height:19px;width:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round;vertical-align:middle;flex-shrink:0}
+main{max-width:1230px;margin:auto;padding:30px 28px 40px}
+header,nav,.label,.status,.top,.field,.actions,.choose,.switch,.brand,.money,.sub,.pair,.bhead,.sectionTitle,.stamp,footer{display:flex;align-items:center}
+header,.label,.top,.status,.bhead,.sectionTitle,footer{justify-content:space-between}
+header{padding:0 4px 24px;border-bottom:1px solid var(--edge);gap:15px}
+.brand{font-weight:750;font-size:13px;color:var(--quiet);gap:9px;letter-spacing:1.4px}
+.brand b{background:var(--pick);color:var(--on);padding:5px;display:grid;border-radius:9px}
+h1{margin:10px 0 4px;font-size:clamp(23px,2.5vw,33px);line-height:1.24;letter-spacing:-1px}
+p{margin:0;color:var(--quiet)}
+nav{gap:16px;flex-wrap:wrap}
+.switch{padding:4px;border-radius:32px;border:1px solid var(--edge);gap:2px}
+.switch button,.reset{display:flex;align-items:center;gap:6px;color:var(--quiet);padding:8px 14px;font-size:13px;border-radius:30px}
+.switch button[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 2px 6px #061e1712;font-weight:650}
+nav svg{width:16px;height:16px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,44px);margin:23px auto 0}
+article{min-width:0;--bg:#f2f6f3;--paper:#fff;--fg:#19382e;--muted:#64766f;--accent:#116b52;--tint:#dff2e8;--button:#14684f;--white:white;--line:#e7ede9}
+.b{--bg:#f4f4fa;--fg:#222540;--muted:#686b87;--accent:#5f52c4;--tint:#ebe8ff;--button:#5d51c4;--line:#e9e8f2}
+.c{--bg:#e9e3d8;--paper:#fffdf7;--fg:#423025;--muted:#816e5f;--accent:#a24b20;--tint:#f9e8d3;--button:#45342b;--line:#e3d8c9}
+.night .a{--bg:#10211d;--paper:#1b302a;--fg:#effbf5;--muted:#a7bfb5;--accent:#8bdeba;--tint:#254838;--button:#8bdeba;--white:#0e3626;--line:#2b433b}
+.night .b{--bg:#151525;--paper:#22233a;--fg:#f3f2ff;--muted:#b4b6cd;--accent:#bdb2ff;--tint:#3c355f;--line:#34364a;--button:#bdb2ff;--white:#252047}
+.night .c{--bg:#211c19;--paper:#312a24;--fg:#ffefdc;--muted:#c9bba8;--accent:#ffbd86;--tint:#553c2c;--button:#f6dcc0;--white:#362219;--line:#51443a}
+.label{gap:10px;margin:0 4px 15px}
+.label strong{font-size:17px;display:flex;align-items:center;gap:9px;letter-spacing:.3px}
+.label strong i{font:700 14px system-ui;color:var(--accent);background:var(--tint);padding:4px 9px;border-radius:9px}
+.choose{font-size:13px;padding:6px 12px;gap:6px;border:1px solid var(--edge);border-radius:30px;background:var(--sheet)}
+.choose svg{width:15px;height:15px}
+.choose[aria-pressed=true]{background:var(--pick);color:var(--on);border-color:transparent}
+.phone{position:relative;background:var(--bg);color:var(--fg);padding:0 16px 13px;border-radius:34px;border:5px solid var(--sheet);box-shadow:0 15px 40px #0a1c1410,0 1px 3px #0a1c1420;overflow:hidden;display:flex;flex-direction:column;height:740px;isolation:isolate}
+.selected .phone{outline:2px solid var(--pick);outline-offset:3px}
+.status{height:31px;font-size:12px;font-weight:650;letter-spacing:.4px;padding:2px 9px 0}
+.status span{display:flex;gap:5px;align-items:center}.status svg{width:15px;height:15px}
+.status em{font:700 10px system-ui;background:var(--fg);color:var(--bg);border-radius:4px;padding:0 4px}
+.top{height:43px;font-weight:650;font-size:16px}
+.top button{height:36px;width:36px;border-radius:50%}
+.top button:hover{background:var(--tint)}
+.content{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.content::-webkit-scrollbar{width:0}
+.hero{text-align:center;margin:9px 0 21px}
+.hero .art{width:72px;height:72px;margin:0 auto 7px;background:var(--tint);border-radius:50%;display:grid;place-items:center;color:var(--accent)}
+.art svg{width:46px;height:46px}
+.edit{width:14px;height:14px;color:var(--muted);opacity:.75;margin-left:7px}
+.money{justify-content:center;font-size:40px;line-height:1.25;font-weight:730;letter-spacing:-1.8px;font-variant-numeric:tabular-nums;margin:6px auto}
+.money .edit{align-self:center}
+.pill{padding:4px 12px;background:var(--tint);color:var(--accent);font-size:12px;border-radius:100px;font-weight:600}
+.pill .edit{color:inherit;width:12px;height:12px}
+.shop{font-weight:620;font-size:16px;max-width:100%;overflow-wrap:anywhere}
+.box{background:var(--paper);border-radius:19px;padding:0 15px;margin-bottom:12px}
+.field{width:100%;gap:9px;min-height:50px;text-align:left;padding:8px 0;font-size:13px}
+.field+.field{border-top:1px solid var(--line)}
+.field>svg:first-child{color:var(--accent);width:17px;height:17px}
+.field small{font-size:13px;color:var(--muted);flex-shrink:0}
+.field b{margin-left:auto;text-align:right;overflow-wrap:anywhere;font-weight:550}
+.field .edit{margin-left:0}
+.field:hover b,.shop:hover,.money:hover{color:var(--accent)}
+.actions{gap:10px;padding:12px 0 3px}
+.actions button{height:47px;border-radius:15px;font-weight:650;background:var(--paper);width:29%}
+.actions .save{flex:1;background:var(--button);color:var(--white)}
+.phone:after{content:"";display:block;width:103px;height:4px;border-radius:5px;margin:11px auto 0;background:var(--fg);opacity:.75}
+.bhead{position:relative;background:linear-gradient(125deg,#4a41ad,#7263da);color:#fff;border-radius:23px;padding:20px 17px;overflow:hidden;isolation:isolate;margin:9px 0 15px}
+.orbits{position:absolute;right:-28px;bottom:-38px;width:185px;height:186px;color:#d7ccff;opacity:.44;z-index:-1;stroke-width:.8}
+.bhead .money{font-size:35px;justify-content:start;margin:7px 0 10px}.bhead .money:hover,.bhead .shop:hover{color:#fff}.bhead .edit{color:#fff}
+.bhead .shop{font-size:14px;color:#f7f4ff}.bhead .pill{background:#ffffff25;color:#fff}
+.sectionTitle{margin:4px 3px 9px;font-weight:650;font-size:14px}.sectionTitle button{font-size:12px;color:var(--accent)}
+.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:13px}
+.shortcuts button{padding:9px 0;border:1px solid transparent;background:var(--paper);border-radius:14px;font-size:12px;font-weight:580}
+.shortcuts svg{display:block;margin:0 auto 4px;width:21px;height:21px;color:var(--accent)}
+.shortcuts button.active{border-color:var(--accent);background:var(--tint);color:var(--accent)}
+.b .field{min-height:43px}.b .box{margin-bottom:0}.b .actions button{border-radius:26px}
+.c .content{padding-top:8px}
+.receipt{position:relative;text-align:center;background:var(--paper);padding:25px 19px 22px;margin-bottom:12px;mask:radial-gradient(7px at 50% 0,#0000 6px,#000) top/16px 52% repeat-x,radial-gradient(7px at 50% 100%,#0000 6px,#000) bottom/16px 52% repeat-x}
+.stamp{justify-content:center;color:var(--accent);font-weight:730;font-size:12px;gap:7px;letter-spacing:4px;margin-bottom:14px}
+.stamp:before,.stamp:after{content:"";height:1px;flex:1;background:var(--line)}
+.c .shop{font:700 20px "Noto Serif CJK SC",serif}
+.c .money{font-family:ui-monospace,monospace;font-size:37px;letter-spacing:-2px;margin:9px auto}
+.c .field{min-height:44px;font-size:13px}.c .field+.field{border:0}
+.c .field>svg:first-child{display:none}.dash{margin:16px -19px 10px;border-top:1.5px dashed var(--muted);position:relative;opacity:.7}
+.c .box{margin:0;padding:0}.c .actions button{border-radius:9px}
+.barcode{height:35px;width:77%;margin:16px auto 6px;background:repeating-linear-gradient(90deg,currentColor 0 1px, transparent 1px 4px,currentColor 4px 6px,transparent 6px 7px,currentColor 7px 11px,transparent 11px 13px,currentColor 13px 14px,transparent 14px 18px,currentColor 18px 21px,transparent 21px 24px);opacity:.72}
+.serial{font:12px monospace;letter-spacing:1.4px;overflow-wrap:anywhere}
+.caption{font-size:13px;line-height:1.7;padding:15px 6px 0}
+footer{margin-top:23px;padding:20px 0 0;border-top:1px solid var(--edge);gap:12px;flex-wrap:wrap;color:var(--quiet);font-size:13px}
+footer strong{color:var(--ink);font-size:15px}
+dialog{border:1px solid var(--edge);width:min(91%,390px);background:var(--sheet);color:var(--ink);border-radius:24px;padding:23px;box-shadow:0 28px 80px #0003}
+dialog::backdrop{background:#10172366;backdrop-filter:blur(5px)}
+dialog h2{margin:0 0 15px;font-size:19px}
+dialog input{border:1px solid var(--edge);background:var(--desk);padding:12px;border-radius:12px;width:100%;font-size:16px}
+dialog .options{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.options button{border-radius:10px;border:1px solid var(--edge);padding:8px 12px}
+.options .active,dialog .actions .save{background:var(--pick);color:var(--on)}
+dialog .actions{margin-top:8px}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--desk);border-radius:30px;box-shadow:0 4px 18px #10182020;font-size:14px;max-width:94%;padding:12px 18px;text-align:center;z-index:5}
+[hidden]{display:none!important}
+@media(max-width:1020px){main{padding:20px 14px}.grid{gap:14px}.phone{padding-left:10px;padding-right:10px}.label strong{font-size:15px}.field{gap:6px}.box{padding:0 10px}.label{gap:3px}.choose{padding:5px 9px}}
+@media(max-width:910px){.grid{grid-template-columns:1fr;gap:29px;max-width:390px}header{flex-direction:column;align-items:start;padding:0 4px 16px}nav{gap:8px}.phone{padding-left:15px;padding-right:15px}.caption{padding-top:10px}footer,header{max-width:390px;margin-left:auto;margin-right:auto}.label{position:sticky;top:0;z-index:2;background:var(--desk);padding:10px 0;margin:0 3px 5px}.grid{margin-top:7px}.label strong{font-size:17px}.phone{height:746px}}
+</style>
+<body>
+<main>
+<header><div><div class="brand"><b id="logo"></b>图图记账本 · 设计预览</div><h1>交易详情，选一种顺手的</h1><p>试着改一笔午餐的分类、金额或备注，三款会同步显示。</p></div>
+<nav><button class="reset" data-act="reset">重置示例</button><div class="switch"><button data-mode="day" aria-pressed="true">白天</button><button data-mode="night" aria-pressed="false">夜间</button></div></nav></header>
+<div class="grid" id="grid"></div>
+<footer><strong id="selection">选择喜欢的方案，告诉我 A、B 或 C</strong><span>仅供预览 · 示例数据不会写入账本</span></footer>
+</main>
+<dialog id="editor"><form id="form"><h2 id="title"></h2><div class="options" id="options"></div><input id="value" maxlength="60" autocomplete="off"><div class="actions"><button type="button" data-act="close">取消</button><button class="save" id="confirm">确定</button></div></form></dialog>
+<div id="toast" hidden role="status"></div>
+<script>
+const $=s=>document.querySelector(s)
+const paths={
+book:'M4 4h14a2 2 0 0 1 2 2v14H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M7 4v16m4-12 3 4 3-4m-3 4v5m-3-5h6m-6 2.5h6',
+sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
+pen:'M4 20l4-1 12-12-3-3L5 16l-1 4Zm10-13 3 3',
+back:'M14 5l-7 7 7 7',trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+food:'M2 12h20a10 10 0 0 1-20 0Zm6 9h8M6 9c3-2-2-3 1-6m4 6c3-2-2-3 1-6m4 6c3-2-2-3 1-6',
+car:'M5 10l2-6h10l2 6M3 11l2-1h14l2 1v7H3Zm3 7v2m12-2v2M6 14h2m8 0h2',
+home:'M2 11 12 3l10 8m-17-2v12h5v-7h4v7h5V9',
+bag:'M4 8h16l1 13H3L4 8Zm4 2V6a4 4 0 1 1 8 0v4',
+building:'M3 21h18M5 21V4h10v17m0-12h4v12M8 8h1m3 0h-1M8 12h1m3 0h-1M8 16h1m3 0h-1',
+more:'M4 12h1m6 0h1m6 0h1',date:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16m-12 4h2m4 0h2m-8 3h2',
+time:'M12 7v6l4 2m5-3a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+wallet:'M4 6h16v14H4a2 2 0 0 1-2-2V6l14-3v3m4 5h-6v4h6',
+hash:'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17',
+note:'M5 3h14v13l-5 5H5Zm9 18v-5h5M8 8h8m-8 4h5',
+tag:'M3 3h10l9 9-10 10-9-9ZM8 7a1 1 0 1 1 0 2 1 1 0 1 1 0-2',
+check:'m4 12 5 5L20 6',circle:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+signal:'M3 20v-3h2v3Zm5 0v-7h2v7Zm5 0V9h2v11Zm5 0V4h2v16Z',
+wifi:'M2 8q10-8 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 19h.01'}
+const icon=(name,cl='')=>'<svg aria-hidden="true" class="'+cl+'" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>'
+const pen=icon('pen','edit'), names={money:'金额',shop:'商户',kind:'收支',cat:'分类',channel:'支付渠道',date:'交易日期',time:'交易时间',order:'交易单号',note:'备注'}
+const choices={cat:'食品 交通 房租 日常用品 物业 水电燃气 通讯 购物 医疗 教育 娱乐 旅行 服饰 运动 人情往来 其他'.split(' '),channel:['微信支付','支付宝','银行卡','现金','其他'],kind:['支出','收入']}
+const ex={money:'21.90',shop:'南街小馆 · 科技园店',kind:'支出',cat:'食品',channel:'微信支付',date:'2026-12-30',time:'12:45:24',order:'20261230  ·  0986',note:'工作日午餐'}
+let data={...ex},saved={...ex},pick='',key='',timer
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const edit=(k,cl,html)=>'<button class="'+cl+'" data-key="'+k+'" aria-label="修改'+names[k]+'">'+html+pen+'</button>'
+const row=(k,ic)=>edit(k,'field',icon(ic)+'<small>'+names[k]+'</small><b>'+esc(data[k]||'未填写')+'</b>')
+const art='<svg viewBox="0 0 48 48" style="stroke-width:2.2"><path d="M6 23h36c0 10-8 17-18 17S6 33 6 23Zm10 19h16M9 29h30M27 21 40 4m-7 17 12-14M8 21c1-8 13-9 16 0m-11 0c1-4 5-4 6 0"/><path d="M11 10c3-3-2-4 1-7m6 8c3-3-2-4 1-7" opacity=".55"/><circle cx="25" cy="15" r="3" fill="#f1b05d" stroke="none"/></svg>'
+const orbit='<svg viewBox="0 0 180 180" class="orbits"><g transform="rotate(-38,90,90)"><ellipse cx="90" cy="90" rx="100" ry="37"/><ellipse cx="90" cy="90" rx="109" ry="51"/><ellipse cx="90" cy="90" rx="81" ry="26"/><circle cx="90" cy="90" r="52"/><circle cx="90" cy="90" r="45"/><circle cx="34" cy="60" r="5" fill="white"/></g><path d="M75 12v14m-7-7h14M24 106v12m-6-6h12" stroke-width="2"/></svg>'
+const configs=[['A','松间清单','大字金额居中，分类和渠道分组，常用信息一眼看清。'],['B','快捷分类','把五个常用分类放在手边，点一下就能换分类。'],['C','纸质小票','商户和金额排成一张小票，虚线与条码保留收据感。']]
+function draw(){
+const money=edit('money','money',(data.kind==='支出'?'−':'＋')+'¥'+esc(data.money)),shop=edit('shop','shop',esc(data.shop)),kind=edit('kind','pill',data.kind)
+const shortcuts=choices.cat.slice(0,5).map((c,i)=>'<button data-cat="'+c+'" class="'+(c===data.cat?'active':'')+'">'+icon(['food','car','home','bag','building'][i])+c+'</button>').join('')
+const cat=row('cat','tag'),channel=row('channel','wallet'),dates=row('date','date')+row('time','time'),order=row('order','hash'),note=row('note','note')
+const box=inner=>'<div class="box">'+inner+'</div>'
+const content=[
+'<div class="hero"><div class="art">'+(data.cat==='食品'?art:icon(({交通:'car',房租:'home',日常用品:'bag',物业:'building'})[data.cat]||'tag'))+'</div>'+shop+money+kind+'</div>'+box(cat+channel+dates)+box(order+note),
+'<div class="bhead"><div>'+kind+money+shop+'</div>'+orbit+'</div><div class="sectionTitle">交易分类'+edit('cat','',esc(data.cat))+'</div><div class="shortcuts">'+shortcuts+'<button data-key="cat">'+icon('more')+'全部</button></div>'+box(channel+dates+order+note),
+'<div class="receipt"><div class="stamp">交易凭证</div>'+shop+money+kind+'<div class="dash"></div>'+box(cat+channel+dates+note)+'<div class="dash"></div><div class="barcode"></div>'+edit('order','serial',esc(data.order||'填写交易单号'))+'</div>']
+$('#grid').innerHTML=configs.map(([id,name,desc],i)=>'<article class="'+id.toLowerCase()+(pick===id?' selected':'')+'"><div class="label"><strong><i>'+id+'</i>'+name+'</strong><button class="choose" aria-pressed="'+(pick===id)+'" data-choose="'+id+'">'+icon(pick===id?'check':'circle')+(pick===id?'已选择':'选这款')+'</button></div><div class="phone"><div class="status">12:46<span>'+icon('signal')+icon('wifi')+'<em>86</em></span></div><div class="top"><button data-act="cancel" aria-label="撤销未保存修改">'+icon('back')+'</button>交易详情<button data-act="delete" aria-label="删除示例">'+icon('trash')+'</button></div><div class="content">'+content[i]+'</div><div class="actions"><button data-act="cancel">取消</button><button class="save" data-act="save">保存修改</button></div></div><p class="caption">'+desc+'</p></article>').join('')
+$('#selection').textContent=pick?'已选 '+pick+' · '+configs.find(c=>c[0]===pick)[1]+'，请在对话里回复 '+pick:'选择喜欢的方案，告诉我 A、B 或 C'
+}
+function say(s){clearTimeout(timer);$('#toast').textContent=s;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2600)}
+function openField(k){
+key=k;const v=$('#value'),del=k==='delete'
+$('#title').textContent=del?'删除这笔示例交易？':'修改'+names[k]
+$('#confirm').textContent=del?'删除示例':'确定'
+v.hidden=del||k==='kind'||k==='channel';v.type=({money:'number',date:'date',time:'time'})[k]||'text'
+v.required=!v.hidden&&!['note','order'].includes(k);v.step=k==='money'?'0.01':'1';v.min=k==='money'?'0.01':'';v.max=k==='money'?'999999999999.99':'';v.value=data[k]||'';v.setAttribute('aria-label',names[k]||'确认')
+$('#options').innerHTML=(choices[k]||[]).map(c=>'<button type="button" data-option="'+esc(c)+'" class="'+(data[k]===c?'active':'')+'">'+esc(c)+'</button>').join('')
+if(k==='cat')v.placeholder='选择上方分类，或输入新分类'
+else v.placeholder=''
+$('#editor').showModal();if(!v.hidden)v.focus()
+}
+document.addEventListener('click',e=>{
+let b=e.target.closest('button');if(!b)return
+let {mode,choose,act,key:k,cat,option}=b.dataset
+if(mode){document.body.classList.toggle('night',mode==='night');document.querySelectorAll('[data-mode]').forEach(t=>t.setAttribute('aria-pressed',t===b));return}
+if(choose){pick=choose;draw();say('已选 '+pick+'，请在对话里回复 '+pick);return}
+if(cat){data.cat=cat;draw();return}
+if(option){$('#value').value=option;$('#form').requestSubmit();return}
+if(k)openField(k)
+if(act==='close')$('#editor').close()
+if(act==='delete')openField('delete')
+if(act==='save'){saved={...data};say('已在预览中保存')}
+if(act==='cancel'){data={...saved};draw();say('已撤销未保存的修改')}
+if(act==='reset'){data={...ex};saved={...ex};choices.cat.splice(16);pick='';draw();say('已重置示例')}
+})
+$('#form').onsubmit=e=>{
+e.preventDefault();const v=$('#value').value.trim()
+if(key==='delete'){data={...ex};saved={...ex};say('示例已删除，已重新载入预览')}
+else{if(!v&&!['order','note'].includes(key))return;data[key]=key==='money'?Number(v).toFixed(2):v;if(key==='cat'&&!choices.cat.includes(v))choices.cat.push(v)}
+$('#editor').close();draw()
+}
+$('#logo').innerHTML=icon('book')
+document.querySelectorAll('[data-mode]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.mode==='day'?'sun':'moon')))
+$('.reset').insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>')
+draw()
+</script>
+</body>
+</html>

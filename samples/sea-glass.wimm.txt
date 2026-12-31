@@ -1,0 +1,12 @@
+WIMM-THEME 1
+name=海玻璃
+light.background=#EDF5FA
+light.surface=#FFFFFF
+light.text=#112E41
+light.primary=#145D81
+light.tint=#CBE8F7
+dark.background=#091924
+dark.surface=#102B3A
+dark.text=#E9F7FF
+dark.primary=#80D5FF
+dark.tint=#17405A

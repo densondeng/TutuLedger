@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">图图记账本</string>
+    <string name="app_author">tutu</string>
+    <string name="accessibility_service_description">自动识别微信和支付宝支付页面。点击侧边按钮时读取当前应用的可见文字，核对单笔账单。可分别开启自动截图补全商户、侧边按钮截图识别。仅截取当前应用窗口，在本机识别后释放图片。</string>
+</resources>
