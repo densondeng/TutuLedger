@@ -1,6 +1,8 @@
 package com.friday.wimm.ui.home
 
 import com.friday.wimm.R
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -34,6 +35,8 @@ import com.friday.wimm.ui.navigation.RefreshStatus
 import com.friday.wimm.service.PaymentDiagnostics
 import kotlinx.coroutines.withContext
 import com.friday.wimm.ui.theme.HomeFeed
+import com.friday.wimm.ui.theme.illustration
+import com.friday.wimm.ui.theme.RecordButton
 import com.friday.wimm.ui.theme.LocalHomeStyle
 import com.friday.wimm.ui.theme.LedgerBanner
 import com.friday.wimm.ui.theme.LocalAppearance
@@ -51,6 +54,7 @@ import java.util.*
 @Composable
 internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, active: Boolean, onCards: () -> Unit, onStats: () -> Unit) {
     val skin = LocalAppearance.current.skin
+    val art = if (LocalAppearance.current.useCustomTheme) null else skin.illustration
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val application = context.applicationContext as MyApplication
@@ -151,8 +155,12 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
             // item 0: 卡片选择器
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (art != null) {
+                        Image(painterResource(art.title), null, Modifier.size(34.dp))
+                        Spacer(Modifier.width(7.dp))
+                    }
                     Text(when (skin) {
-                        Skin.PINE -> "我的账本"
+                        Skin.PINE, Skin.PUPPIES, Skin.SPONGE -> "我的账本"
                         Skin.ORBIT -> "收支概览"
                         Skin.TICKET -> context.getString(R.string.app_name)
                     }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -172,11 +180,7 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                 }
                 if (!style.statsFirst) banner()
                 item {
-                    Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("记一笔")
-                    }
+                    RecordButton(art) { adding = true }
                 }
                 if (style.showStats) item {
                     Card(onClick = onStats, modifier = Modifier.fillMaxWidth()) {
@@ -225,7 +229,13 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("最近交易", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("最近交易", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    if (art != null) {
+                                        Spacer(Modifier.width(5.dp))
+                                        Image(painterResource(art.recent), null, Modifier.size(30.dp))
+                                    }
+                                }
                                 Row {
                                     FilterChip(
                                         selected = sortBy == "amount_desc",

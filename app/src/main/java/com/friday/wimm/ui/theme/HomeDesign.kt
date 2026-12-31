@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,7 +72,14 @@ internal fun DesignedBanner(label: String, expense: Double, income: Double, coun
 @Composable
 internal fun HomeFeed(content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        HomeBackdrop(Modifier.matchParentSize())
+        val appearance = LocalAppearance.current
+        val art = appearance.skin.illustration
+        if (art != null && !appearance.useCustomTheme) {
+            val page = if (LocalDark.current) art.nightPage else art.page
+            Image(painterResource(page), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+        } else {
+            HomeBackdrop(Modifier.matchParentSize())
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),

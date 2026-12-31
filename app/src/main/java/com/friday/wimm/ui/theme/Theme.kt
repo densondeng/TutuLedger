@@ -13,7 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 enum class Skin(val title: String, val radius: Int) {
-    PINE("松间", 20), ORBIT("星轨", 24), TICKET("票根", 9)
+    PINE("松间", 20), ORBIT("星轨", 24), TICKET("票根", 9),
+    PUPPIES("线条小狗", 22), SPONGE("海绵宝宝", 22)
 }
 
 enum class DetailLayout(val title: String, val skin: Skin) {
@@ -102,6 +103,10 @@ internal fun palette(skin: Skin, dark: Boolean): ColorScheme {
             else listOf(0xFFF4F4FC, 0xFFFFFFFF, 0xFF211E40, 0xFF5A49CD, 0xFFE5E1FF)
         Skin.TICKET -> if (dark) listOf(0xFF201E1C, 0xFF2E2A26, 0xFFFBF0DC, 0xFFFFB277, 0xFF4B3927)
             else listOf(0xFFFBF5E9, 0xFFFFFDF7, 0xFF332A23, 0xFFA04323, 0xFFF8DFB1)
+        Skin.PUPPIES -> if (dark) listOf(0xFF102946, 0xFF1C3858, 0xFFE5F3FF, 0xFF90C8FF, 0xFF325179)
+            else listOf(0xFFE3F4FF, 0xFFFFFFFF, 0xFF234568, 0xFF225F95, 0xFFB6DFFF)
+        Skin.SPONGE -> if (dark) listOf(0xFF2B2421, 0xFF43362C, 0xFFFFF2CA, 0xFFE6BD67, 0xFF634D33)
+            else listOf(0xFFFFF6DA, 0xFFFFFDF6, 0xFF453323, 0xFF894C1D, 0xFFF4D786)
     }.map { Color(it) }
     return scheme(dark, values)
 }

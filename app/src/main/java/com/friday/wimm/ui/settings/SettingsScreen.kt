@@ -249,24 +249,29 @@ private fun AppearanceSettings(scroll: ScrollState, onBack: () -> Unit, onTheme:
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("皮肤", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Skin.entries.forEach { skin ->
-                        val selected = appearance.skin == skin
-                        Surface(
-                            modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
-                                onClick = { appearance.select(skin = skin) }),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(if (selected) 2.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column {
-                                SkinArt(skin, Modifier.fillMaxWidth().height(60.dp), listOf(4, 8, 5, 7, 3, 6, 9))
-                                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(skin.title, fontWeight = FontWeight.SemiBold)
-                                    if (selected) Icon(Icons.Default.Check, "已选", Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary)
+                Skin.entries.chunked(3).forEach { skins ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        skins.forEach { skin ->
+                            val selected = appearance.skin == skin
+                            Surface(
+                                modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
+                                    onClick = {
+                                        if (appearance.useCustomTheme) appearance.applyTheme(null)
+                                        appearance.select(skin = skin)
+                                    }),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(if (selected) 2.dp else 1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column {
+                                    SkinArt(skin, Modifier.fillMaxWidth().height(if (skin.illustration == null) 60.dp else 72.dp), listOf(4, 8, 5, 7, 3, 6, 9))
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text(skin.title, fontWeight = FontWeight.SemiBold)
+                                        if (selected) Icon(Icons.Default.Check, "已选", Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }

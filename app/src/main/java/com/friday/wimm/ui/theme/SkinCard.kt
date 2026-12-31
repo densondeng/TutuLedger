@@ -1,6 +1,9 @@
 package com.friday.wimm.ui.theme
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,17 +20,24 @@ import java.util.Locale
 private fun banner(skin: Skin, dark: Boolean) = when (skin) {
     Skin.PINE -> if (dark) Color(0xFF1A443F) else Color(0xFFC9E9DB)
     Skin.ORBIT -> if (dark) Color(0xFF352B68) else Color(0xFF292352)
+    Skin.PUPPIES, Skin.SPONGE -> error("插画皮肤使用独立背景")
     Skin.TICKET -> if (dark) Color(0xFFEDB751) else Color(0xFFFFD066)
 }
 
 @Composable
 fun SkinArt(skin: Skin, modifier: Modifier, bars: List<Long> = emptyList()) {
     val dark = LocalDark.current
+    skin.illustration?.let { art ->
+        Image(painterResource(if (dark) art.nightBanner else art.banner), null, modifier,
+            contentScale = ContentScale.FillBounds)
+        return
+    }
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         drawRect(banner(skin, dark))
         when (skin) {
+            Skin.PUPPIES, Skin.SPONGE -> Unit
             Skin.PINE -> {
                 val sun = Offset(w * .76f, h * .29f)
                 drawCircle(Color(0xFFFFE8AD), h * .15f, sun)
@@ -100,6 +110,10 @@ fun LedgerBanner(label: String, expense: Double, income: Double, count: Int, bar
     val skin = LocalAppearance.current.skin
     val dark = LocalDark.current
     val ink = when (skin) {
+        Skin.PUPPIES, Skin.SPONGE -> {
+            IllustratedBanner(skin, requireNotNull(skin.illustration), label, expense, income, count)
+            return
+        }
         Skin.PINE -> if (dark) Color(0xFFE0F6ED) else Color(0xFF143832)
         Skin.ORBIT -> Color(0xFFF5F4FF)
         Skin.TICKET -> Color(0xFF392915)
