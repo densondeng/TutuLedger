@@ -47,7 +47,7 @@ import com.friday.wimm.ui.theme.*
 import java.time.LocalDate
 
 private enum class SettingsPage(val parent: SettingsPage? = null) {
-    MAIN, BILLS, APPEARANCE, AUTO, PERMISSIONS, BACKUP, DIAGNOSTICS, SUPPORT,
+    MAIN, BILLS, APPEARANCE, AUTO, PERMISSIONS, BACKUP, DIAGNOSTICS, SUPPORT, ICONS,
     IMPORT(BILLS), CATEGORIES(BILLS), RULES(BILLS), THEME(APPEARANCE)
 }
 
@@ -91,6 +91,7 @@ fun SettingsScreen(onSubPageChanged: (Boolean) -> Unit = {}) {
     }
     when (page) {
         SettingsPage.SUPPORT -> return SupportAuthorScreen(back)
+        SettingsPage.ICONS -> return AppIconScreen(onBack = back)
         SettingsPage.THEME -> return CustomThemeScreen(onBack = back)
         SettingsPage.AUTO -> return AutoRecordScreen(onBack = back)
         SettingsPage.PERMISSIONS -> return PermissionsScreen(onAllGranted = back, onBack = back)
@@ -153,6 +154,10 @@ fun SettingsScreen(onSubPageChanged: (Boolean) -> Unit = {}) {
             HorizontalDivider(Modifier.padding(start = 62.dp))
             SettingsRow("外观与主题", listOfNotNull(appearance.skin.title, appearance.mode.title, theme).joinToString(" · "),
                 icon = Icons.Default.Edit) { page = SettingsPage.APPEARANCE }
+            HorizontalDivider(Modifier.padding(start = 62.dp))
+            SettingsRow("应用图标", "6 款线条小狗，默认使用兔耳小狗", icon = Icons.Default.Face) {
+                page = SettingsPage.ICONS
+            }
         }
         SettingsGroup("数据与支持") {
             SettingsRow("备份与恢复", "换机迁移、恢复旧账本", icon = Icons.Default.Refresh) {

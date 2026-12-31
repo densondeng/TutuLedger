@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_icon_a_background">#FFE37F</color>
+    <color name="launcher_icon_b_background">#FFFFFF</color>
+    <color name="launcher_icon_c_background">#CED5FF</color>
+    <color name="launcher_icon_d_background">#FFEDBB</color>
+    <color name="launcher_icon_e_background">#FFFFFF</color>
+    <color name="launcher_icon_f_background">#FFFFFF</color>
+</resources>
