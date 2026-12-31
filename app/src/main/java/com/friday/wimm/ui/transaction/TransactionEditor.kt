@@ -324,7 +324,11 @@ private fun EditFieldDialog(field: Field, raw: String, choices: Map<String, Stri
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) {
                                 Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                                    Text(name, style = MaterialTheme.typography.labelMedium)
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (field == Field.CATEGORY && key.isNotEmpty()) LineIcon(categoryIcon(name), 15.dp)
+                                        Text(name, style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }

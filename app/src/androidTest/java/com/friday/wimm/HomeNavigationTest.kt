@@ -17,6 +17,102 @@ import org.junit.runner.RunWith
 class HomeNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun homeCardsCanBeSelectedAndHiddenWithoutDeletingThem() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MyApplication
+        val prefs = app.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+        val done = prefs.getBoolean("permissions_done", false)
+        val selected = prefs.getLong("selected_card_id", -1)
+        val hidden = prefs.getStringSet("hidden_home_cards", null)
+        val cards = app.cardRepository
+        val existing = cards.getAllCards()
+        val first = cards.insertCard(Card(name = "测试日常", startTime = 0))
+        val second = cards.insertCard(Card(name = "测试出差", startTime = System.currentTimeMillis()))
+        fun waitFor(matcher: SemanticsMatcher) {
+            compose.waitUntil(10000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        }
+        try {
+            prefs.edit().putBoolean("permissions_done", true).putLong("selected_card_id", first)
+                .putStringSet("hidden_home_cards", existing.map { it.id.toString() }.toSet()).apply()
+            compose.setContent { WhereIsMyMoneyTheme { AppNavigation() } }
+            waitFor(hasText("测试日常") and isSelected())
+            val month = hasText("月支出 · ", substring = true)
+            val banner = compose.onNode(month).getUnclippedBoundsInRoot()
+            val record = compose.onNodeWithText("记一笔").getUnclippedBoundsInRoot()
+            val card = compose.onNode(hasText("测试日常") and isSelected()).getUnclippedBoundsInRoot()
+            org.junit.Assert.assertTrue(banner.bottom < record.top && record.bottom < card.top)
+            compose.onNodeWithText("累计支出", substring = true).assertDoesNotExist()
+            compose.onNode(hasText("测试出差") and isNotSelected()).performClick()
+            waitFor(hasText("测试出差") and isSelected())
+            compose.onNode(hasText("测试出差") and isSelected()).assertIsDisplayed()
+            compose.onNodeWithText("卡片管理").performClick()
+            val toggle = hasContentDescription("测试出差首页显示")
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(toggle)
+            compose.onNode(toggle).assertIsOn().performClick()
+            compose.onNode(toggle).assertIsOff()
+            compose.onNodeWithContentDescription("返回").performClick()
+            waitFor(hasText("我的卡片"))
+            compose.onNodeWithText("测试出差", substring = true).assertDoesNotExist()
+            compose.onNodeWithContentDescription("选择账单范围").performClick()
+            compose.onNode(hasText("测试日常") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            org.junit.Assert.assertNotNull(cards.getCard(second))
+            org.junit.Assert.assertTrue(second.toString() in prefs.getStringSet("hidden_home_cards", null).orEmpty())
+        } finally {
+            cards.deleteCard(second)
+            cards.deleteCard(first)
+            prefs.edit().putBoolean("permissions_done", done).putLong("selected_card_id", selected)
+                .putStringSet("hidden_home_cards", hidden).apply()
+        }
+    }
+
+    @Test fun allCardsCanBeHiddenAndRestoredFromHome() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MyApplication
+        val prefs = app.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+        val done = prefs.getBoolean("permissions_done", false)
+        val selected = prefs.getLong("selected_card_id", -1)
+        val hidden = prefs.getStringSet("hidden_home_cards", null)
+        val cards = app.cardRepository
+        val id = cards.insertCard(Card(name = "最后一张测试", startTime = System.currentTimeMillis()))
+        val merchant = "早餐测试${System.nanoTime()}"
+        val toggle = hasContentDescription("最后一张测试首页显示")
+        fun openCards() {
+            compose.waitUntil(10000) { compose.onAllNodesWithText("卡片管理").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("卡片管理").performClick()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(toggle)
+        }
+        try {
+            if (cards.getAllCards().none { it.isGlobal }) {
+                cards.insertCard(Card(name = "全局统计", startTime = 0, isGlobal = true))
+            }
+            val others = cards.getAllCards().filter { it.id != id }.map { it.id.toString() }.toSet()
+            prefs.edit().putBoolean("permissions_done", true).putLong("selected_card_id", id)
+                .putStringSet("hidden_home_cards", others).apply()
+            app.databaseHelper.addManual(com.friday.wimm.data.model.manualTransaction("8", merchant, "expense",
+                "cash", System.currentTimeMillis() - 86400000L, ""), null)
+            compose.setContent { WhereIsMyMoneyTheme { AppNavigation() } }
+            openCards()
+            compose.onNode(toggle).assertIsOn().performClick()
+            compose.onNode(toggle).assertIsOff()
+            compose.onNodeWithContentDescription("返回").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("最近交易").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("我的卡片").assertDoesNotExist()
+            compose.onNodeWithText("记一笔").assertIsDisplayed()
+            compose.onNodeWithText("月支出 · ", substring = true).assertIsDisplayed()
+            compose.onNode(hasText(merchant) and hasText("食品")).assertExists()
+            compose.onNodeWithText("1 笔").assertDoesNotExist()
+            openCards()
+            compose.onNode(toggle).assertIsOff().performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("我的卡片").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("最后一张测试").assertIsSelected()
+            compose.onNodeWithText(merchant).assertDoesNotExist()
+        } finally {
+            cards.deleteCard(id)
+            app.databaseHelper.getTransactionsByMerchant(merchant).forEach { app.databaseHelper.deleteTransaction(it.id) }
+            prefs.edit().putBoolean("permissions_done", done).putLong("selected_card_id", selected)
+                .putStringSet("hidden_home_cards", hidden).apply()
+        }
+    }
+
     @Test fun homeRecordsManualIncomeAndExpenseAndStatsRefreshes() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MyApplication
         val prefs = app.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
@@ -79,7 +175,7 @@ class HomeNavigationTest {
         try {
             prefs.edit().putBoolean("permissions_done", true).apply()
             compose.setContent { WhereIsMyMoneyTheme { AppNavigation() } }
-            waitFor(hasText("累计支出", substring = true))
+            waitFor(hasText("我的卡片"))
             compose.onNodeWithText("统计").performClick()
             waitFor(hasContentDescription("上个月"))
             compose.onNodeWithContentDescription("上个月").performClick()
@@ -91,7 +187,6 @@ class HomeNavigationTest {
             compose.onNodeWithText("统计").performClick()
             org.junit.Assert.assertEquals(initial, compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().id)
             compose.onNodeWithText("首页").performClick()
-            compose.onNodeWithContentDescription("选择账单范围").performClick()
             compose.onNodeWithText("卡片管理").performClick()
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(card.name))
             compose.onNodeWithText(card.name).performClick()
@@ -126,7 +221,7 @@ class HomeNavigationTest {
         val selected = prefs.getLong("selected_card_id", -1)
         val card = Card(name = "切页测试", startTime = System.currentTimeMillis())
         val id = app.cardRepository.insertCard(card)
-        val total = hasText("累计支出", substring = true)
+        val total = hasText("我的卡片")
         try {
             prefs.edit().putBoolean("permissions_done", true).putLong("selected_card_id", id).apply()
             compose.setContent { WhereIsMyMoneyTheme { AppNavigation() } }

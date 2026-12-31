@@ -904,6 +904,16 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
+    internal fun cardAmounts(start: Long, end: Long): Pair<Long, Long> {
+        val sql = """SELECT SUM(CASE WHEN type = 'expense' THEN amountCents END),
+            SUM(CASE WHEN type = 'income' THEN amountCents END) FROM transactions
+            WHERE timestamp BETWEEN ? AND ? AND amountCents > 0"""
+        return readableDatabase.rawQuery(sql, arrayOf(start.toString(), end.toString())).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getLong(0) to cursor.getLong(1)
+        }
+    }
+
     // 按时间倒序逐行累计，汇总不加载备注、订单号等明细，也不构造整本交易列表。
     internal inline fun scanTotals(start: Long, end: Long, withCategory: Boolean, withSource: Boolean,
         accept: (Long, Long, String, Boolean, Long?, String, String) -> Unit) {

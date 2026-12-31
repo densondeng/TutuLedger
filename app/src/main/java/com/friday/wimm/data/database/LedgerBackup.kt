@@ -23,6 +23,7 @@ class LedgerBackup(private val app: MyApplication) {
         val doc = JSONObject().put("format", "wimm-1").put("schema", DatabaseHelper.DATABASE_VERSION)
             .put("skin", prefs.getString("skin", "PINE")).put("mode", prefs.getString("mode", "SYSTEM"))
             .put("detail_layout", DetailLayout.fromName(prefs.getString("detail_layout", null)).name)
+            .put("hidden_home_cards", JSONArray(prefs.getStringSet("hidden_home_cards", emptySet()).orEmpty()))
             .put("card", prefs.getLong("selected_card_id", -1))
         app.databaseHelper.readableDatabase.transaction {
             for (table in tables) {
@@ -67,6 +68,10 @@ class LedgerBackup(private val app: MyApplication) {
         Skin.valueOf(doc.getString("skin"))
         LedgerDisplayMode.valueOf(doc.getString("mode"))
         doc.getLong("card")
+        if (doc.has("hidden_home_cards")) {
+            val hidden = doc.getJSONArray("hidden_home_cards")
+            for (i in 0 until hidden.length()) hidden.getLong(i)
+        }
         val db = app.databaseHelper.readableDatabase
         if (doc.getInt("schema") < 10) doc.put("keyword_categories", JSONArray())
         tables.forEach { table ->
@@ -107,7 +112,10 @@ class LedgerBackup(private val app: MyApplication) {
             }
             if (doc.getInt("schema") == 8) app.databaseHelper.initializeCategories(this)
             if (doc.getInt("schema") < 11) app.databaseHelper.initializeKeywords(this, doc.getInt("schema"))
-            check(prefs.edit().putLong("selected_card_id", doc.getLong("card"))
+            val hidden = doc.optJSONArray("hidden_home_cards") ?: JSONArray()
+            val hiddenIds = (0 until hidden.length()).map { hidden.getLong(it).toString() }.toSet()
+            check(prefs.edit().putStringSet("hidden_home_cards", hiddenIds)
+                .putLong("selected_card_id", doc.getLong("card"))
                 .putString("skin", doc.getString("skin")).putString("mode", doc.getString("mode"))
                 .putString("detail_layout", DetailLayout.fromName(doc.optString("detail_layout")).name).commit())
         }

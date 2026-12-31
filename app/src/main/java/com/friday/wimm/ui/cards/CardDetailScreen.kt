@@ -1,5 +1,6 @@
 package com.friday.wimm.ui.cards
 
+import com.friday.wimm.ui.transaction.CategoryTag
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -221,9 +222,13 @@ private fun CategoryStatItem(categoryStat: CategoryStatistics) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(categoryStat.category.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text("${categoryStat.transactionCount}笔", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CategoryTag(categoryStat.category.name, Modifier.weight(1f, fill = false), compact = true)
+                if (categoryStat.transactionCount > 1) {
+                    Text("${categoryStat.transactionCount} 笔", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 if (categoryStat.expenseTotal > 0) {
@@ -252,10 +257,15 @@ private fun MerchantRankItem(summary: MerchantSummary, isExpense: Boolean, dateF
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(summary.merchant, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                if (summary.lastTimestamp > 0) {
-                    Text(dateFormat.format(Date(summary.lastTimestamp)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val count = if (isExpense) summary.expenseCount else summary.incomeCount
+                val details = buildList {
+                    if (count > 1) add("$count 笔")
+                    if (summary.lastTimestamp > 0) add(dateFormat.format(Date(summary.lastTimestamp)))
                 }
-                Text("${if (isExpense) summary.expenseCount else summary.incomeCount}笔", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (details.isNotEmpty()) {
+                    Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
             }
             Text(
                 "¥${String.format("%.2f", if (isExpense) summary.expenseTotal else summary.incomeTotal)}",

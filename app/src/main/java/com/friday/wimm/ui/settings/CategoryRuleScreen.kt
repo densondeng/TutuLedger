@@ -1,5 +1,6 @@
 package com.friday.wimm.ui.settings
 
+import com.friday.wimm.ui.transaction.CategoryTag
 import com.friday.wimm.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -138,8 +139,7 @@ internal fun CategoryRuleScreen(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "修改规则") { editing = rule }
                     .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(rule.term, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Text(rule.category, Modifier.weight(.7f), style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary)
+                    Box(Modifier.weight(.7f)) { CategoryTag(rule.category) }
                     IconButton({ deleting = rule }, enabled = enabled) {
                         Icon(Icons.Default.Delete, "删除${rule.term}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

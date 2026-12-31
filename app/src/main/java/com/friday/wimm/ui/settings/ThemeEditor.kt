@@ -81,9 +81,11 @@ internal fun DesignPreview(design: ThemeDesign, dark: Boolean, skin: Skin, expan
 @Composable
 private fun ExampleStats() {
     Card(Modifier.fillMaxWidth()) {
-        Text("累计支出 ¥12,056.00", Modifier.padding(12.dp))
-        Text("收入 ¥20,000.00 · 日均支出 ¥119.60", Modifier.padding(start = 12.dp, bottom = 12.dp),
-            style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(12.dp)) {
+            Text("全局统计", style = MaterialTheme.typography.titleSmall)
+            Text("支出 ¥12,056.00", style = MaterialTheme.typography.bodyMedium)
+            Text("收入 ¥20,000.00", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -116,9 +118,9 @@ internal fun LayoutEditor(style: HomeStyle, dark: Boolean, choose: (Artwork) -> 
     HorizontalDivider()
     Text("首页布局", style = MaterialTheme.typography.titleMedium)
     EditorToggle("显示收支卡片", style.showBanner) { change(style.copy(showBanner = it), null) }
-    EditorToggle("显示消费统计", style.showStats) { change(style.copy(showStats = it), null) }
+    EditorToggle("显示日期卡片", style.showStats) { change(style.copy(showStats = it), null) }
     if (style.showBanner && style.showStats) {
-        EditorToggle("统计排在收支前面", style.statsFirst) { change(style.copy(statsFirst = it), null) }
+        EditorToggle("日期卡片排在本月收支前面", style.statsFirst) { change(style.copy(statsFirst = it), null) }
     }
     EditorToggle("紧凑账单列表", style.compact) { change(style.copy(compact = it), null) }
     SliderRow("模块间距", style.spacing, 4..24) { change(style.copy(spacing = it), "spacing") }

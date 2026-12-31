@@ -1,5 +1,6 @@
 package com.friday.wimm.ui.cards
 
+import com.friday.wimm.ui.transaction.CategoryTag
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -215,7 +216,7 @@ private fun CategoryItem(
             Surface(shape = androidx.compose.foundation.shape.CircleShape, color = color, modifier = Modifier.size(12.dp)) {}
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(category.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                CategoryTag(category.name)
                 Text("$merchantCount 个默认商户", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onDelete) {

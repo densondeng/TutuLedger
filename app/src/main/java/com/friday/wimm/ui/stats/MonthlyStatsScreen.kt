@@ -1,5 +1,6 @@
 package com.friday.wimm.ui.stats
 
+import com.friday.wimm.ui.transaction.CategoryTag
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
@@ -239,7 +240,11 @@ internal fun MonthlyStatsScreen(cache: LedgerCache, version: Long, active: Boole
         itemsIndexed(groups) { index, entry ->
             val share = entry.cents.toFloat() / data.expense
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${index + 1}   ${entry.name}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${index + 1}", Modifier.padding(end = 10.dp))
+                Box(Modifier.weight(1f).padding(end = 8.dp)) {
+                    if (group == 0) CategoryTag(entry.name)
+                    else Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(money(entry.cents), fontWeight = FontWeight.SemiBold)
             }
             LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))

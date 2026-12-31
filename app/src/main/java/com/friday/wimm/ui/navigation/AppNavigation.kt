@@ -63,7 +63,7 @@ fun AppNavigation() {
 
 // 日期或时区改变时重置，账本修订时保留同一查询的结果直至刷新完成。
 internal class LedgerCache(val today: LocalDate, val zone: ZoneId) {
-    val home = PageData<Card, HomeSummary>()
+    val home = PageData<Pair<Card, List<Card>>, HomeSummary>()
     val stats = PageData<ReportSelection, ReportSnapshot>()
     val detail = PageData<Card, CardDetailData>()
 }
@@ -131,6 +131,18 @@ private fun MainContent() {
         }
     }
 
+    val prefs = remember { app.getSharedPreferences("wimm_prefs", android.content.Context.MODE_PRIVATE) }
+    // 只清理已删除的卡片，允许隐藏全部卡片。
+    var hiddenIds by remember(version) {
+        val saved = prefs.getStringSet("hidden_home_cards", emptySet()).orEmpty()
+        mutableStateOf(saved.intersect(cards.map { it.id.toString() }.toSet()))
+    }
+    val homeCards = remember(cards, hiddenIds) { cards.filter { it.id.toString() !in hiddenIds } }
+    LaunchedEffect(version, hiddenIds) {
+        if (hiddenIds != prefs.getStringSet("hidden_home_cards", emptySet())) {
+            prefs.edit().putStringSet("hidden_home_cards", hiddenIds).apply()
+        }
+    }
     var currentSubPage by remember { mutableStateOf<String?>(null) }
     var selectedCard by remember { mutableStateOf<Card?>(null) }
     var settingsDetail by remember { mutableStateOf(false) }
@@ -160,6 +172,12 @@ private fun MainContent() {
             "stats_categories" -> CategoryManageScreen { currentSubPage = null }
             "cards" -> CardsScreen(
                 cards = cards,
+                homeCards = homeCards,
+                onHomeChange = { card, show ->
+                    val id = card.id.toString()
+                    if (show) hiddenIds = hiddenIds - id
+                    else hiddenIds = hiddenIds + id
+                },
                 onBack = { currentSubPage = null },
                 onCardClick = { card ->
                     selectedCard = card
@@ -199,7 +217,7 @@ private fun MainContent() {
                     val active = pagerState.currentPage == page
                     if (!active && page !in visited && page != pagerState.targetPage) return@HorizontalPager
                     when (screens[page]) {
-                        Screen.Home -> HomeScreen(cards, cache, version, active, onCards = { currentSubPage = "cards" }) {
+                        Screen.Home -> HomeScreen(homeCards, cards.first { it.isGlobal }, cache, version, active, onCards = { currentSubPage = "cards" }) {
                             coroutineScope.launch { pagerState.scrollToPage(screens.indexOf(Screen.Stats)) }
                         }
                         Screen.Stats -> MonthlyStatsScreen(cache, version, active) {

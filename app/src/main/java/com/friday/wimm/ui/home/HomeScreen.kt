@@ -10,6 +10,11 @@ import com.friday.wimm.ui.transaction.TransactionEditor
 import com.friday.wimm.ui.transaction.ManualEntryDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.text.style.TextOverflow
+import com.friday.wimm.ui.transaction.CategoryTag
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -44,6 +49,7 @@ import com.friday.wimm.ui.theme.Skin
 import com.friday.wimm.data.model.Card
 import com.friday.wimm.data.model.Transaction
 import com.friday.wimm.data.model.booked
+import com.friday.wimm.data.repository.CardAmounts
 import com.friday.wimm.data.repository.MerchantSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +58,7 @@ import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, active: Boolean, onCards: () -> Unit, onStats: () -> Unit) {
+internal fun HomeScreen(cards: List<Card>, globalCard: Card, cache: LedgerCache, version: Long, active: Boolean, onCards: () -> Unit, onStats: () -> Unit) {
     val skin = LocalAppearance.current.skin
     val art = if (LocalAppearance.current.useCustomTheme) null else skin.illustration
     var filter by rememberSaveable { mutableIntStateOf(0) }
@@ -60,15 +66,21 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
     val application = context.applicationContext as MyApplication
     val cardRepository = application.cardRepository
     val prefs = remember { context.getSharedPreferences("wimm_prefs", android.content.Context.MODE_PRIVATE) }
-    var selectedCard by remember(version, cache) {
+    var selectedCard by remember(version, cache, cards, globalCard) {
         val savedId = prefs.getLong("selected_card_id", -1L)
-        mutableStateOf(cards.firstOrNull { it.id == savedId } ?: cards.firstOrNull { it.isGlobal } ?: cards.first())
+        mutableStateOf(cards.firstOrNull { it.id == savedId } ?: cards.firstOrNull { it.isGlobal } ?: cards.firstOrNull() ?: globalCard)
+    }
+    fun selectCard(card: Card) {
+        selectedCard = card
+        prefs.edit().putLong("selected_card_id", card.id).apply()
     }
     val cardToLoad = selectedCard
-    val switchingCard = cache.home.cachedKey != null && cache.home.cachedKey != cardToLoad
-    val result = cache.home.load(cardToLoad, version, active || switchingCard) {
+    val cardListState = rememberLazyListState(cards.indexOf(cardToLoad).coerceAtLeast(0))
+    val query = cardToLoad to cards
+    val switchingCard = cache.home.cachedKey != null && cache.home.cachedKey != query
+    val result = cache.home.load(query, version, active || switchingCard) { previous ->
         val started = android.os.SystemClock.elapsedRealtime()
-        val data = cardRepository.home(cardToLoad, cache.today, cache.zone)
+        val data = cardRepository.home(cardToLoad, cache.today, cache.zone, cards, previous)
         PaymentDiagnostics.performance(application, "首页汇总", started)
         data
     }
@@ -152,7 +164,6 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
     } else {
         val style = LocalHomeStyle.current
         HomeFeed {
-            // item 0: 卡片选择器
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (art != null) {
@@ -165,39 +176,60 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                         Skin.TICKET -> context.getString(R.string.app_name)
                     }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     if (active) RefreshStatus(result, cache.home::retry)
-                    FilledTonalButton(onClick = { showCardSelector = true }, modifier = Modifier.widthIn(max = 158.dp)) {
-                        Text(selectedCard.name, maxLines = 1, modifier = Modifier.weight(1f, false))
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = "选择账单范围")
+                    if (cards.isEmpty()) {
+                        TextButton(onClick = onCards) { Text("卡片管理") }
+                    } else {
+                        TextButton(onClick = onStats) { Text("查看统计 ›") }
                     }
                 }
             }
             statistics.let { stats ->
                 fun banner() {
                     if (style.showBanner) item {
-                        LedgerBanner("${cache.today.monthValue} 月支出", stats.months.last() / 100.0,
-                            stats.monthIncome / 100.0, stats.monthExpenseCount, stats.months)
+                        val overview = snapshot.overview
+                        LedgerBanner("${cache.today.monthValue} 月支出", overview.months.last() / 100.0,
+                            overview.income / 100.0, overview.expenseCount, overview.months)
                     }
                 }
                 if (!style.statsFirst) banner()
                 item {
                     RecordButton(art) { adding = true }
                 }
-                if (style.showStats) item {
-                    Card(onClick = onStats, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("累计支出 ¥${String.format("%.2f", stats.totalExpense)}",
-                                    fontWeight = FontWeight.SemiBold)
-                                Text("收入 ¥${String.format("%.2f", stats.totalIncome)} · 日均支出 ¥${String.format("%.2f", stats.dailyAverage)}",
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text("月均 ¥${String.format("%.2f", stats.monthlyAverage)} · 年均 ¥${String.format("%.2f", stats.yearlyAverage)}",
-                                    style = MaterialTheme.typography.bodySmall)
+                if (cards.isNotEmpty()) item {
+                    Column {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.weight(1f, fill = false).clickable { showCardSelector = true }
+                                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (style.showStats) "我的卡片" else cardToLoad.name,
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = "选择账单范围")
                             }
-                            Text("消费统计 ›", color = MaterialTheme.colorScheme.primary)
+                            TextButton(onClick = onCards) { Text("卡片管理") }
+                        }
+                        if (style.showStats) {
+                            LaunchedEffect(cardToLoad.id, cards) {
+                                val index = cards.indexOf(cardToLoad)
+                                val layout = cardListState.layoutInfo
+                                if (layout.visibleItemsInfo.none {
+                                        it.index == index && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
+                                    }) cardListState.scrollToItem(index)
+                            }
+                            LazyRow(state = cardListState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(cards, key = { it.id }) { card ->
+                                    val fraction = when (cards.size) {
+                                        1 -> 1f
+                                        2 -> .485f
+                                        else -> .435f
+                                    }
+                                    HomeCard(card, snapshot.amounts.getValue(card), card == cardToLoad,
+                                        Modifier.fillParentMaxWidth(fraction)) { selectCard(card) }
+                                }
+                            }
                         }
                     }
                 }
-
                 if (style.statsFirst) banner()
 
                 // 待录入交易
@@ -269,6 +301,7 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                     items(sortedSummaries.take(rankingLimit), key = { it.merchant }) { summary ->
                             RecentTransactionItem(
                                 summary = summary,
+                                category = summary.category(selectedType),
                                 onEdit = { lookup = summary.merchant to "rename" },
                                 onDelete = { lookup = summary.merchant to "delete" },
                                 onViewDetails = { lookup = summary.merchant to "view" }
@@ -292,7 +325,7 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
     }
 
     // 卡片选择对话框
-    if (showCardSelector) {
+    if (showCardSelector && cards.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { showCardSelector = false },
             title = { Text("选择账单范围") },
@@ -303,9 +336,8 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    selectedCard = card
+                                    selectCard(card)
                                     showCardSelector = false
-                                    prefs.edit().putLong("selected_card_id", card.id).apply()
                                 }
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -329,12 +361,6 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showCardSelector = false
-                    onCards()
-                }) { Text("卡片管理") }
-            },
-            dismissButton = {
                 TextButton(onClick = { showCardSelector = false }) {
                     Text("取消")
                 }
@@ -437,10 +463,27 @@ internal fun HomeScreen(cards: List<Card>, cache: LedgerCache, version: Long, ac
     }
 }
 
+@Composable
+private fun HomeCard(card: Card, amounts: CardAmounts, selected: Boolean, modifier: Modifier, onSelect: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier.selectable(selected, onClick = onSelect), shape = MaterialTheme.shapes.large,
+        color = if (selected) colors.primaryContainer else colors.surface,
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, colors.primary) else null) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(card.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("支出 ¥%.2f".format(amounts.expense), style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold)
+            Text("收入 ¥%.2f".format(amounts.income), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun RecentTransactionItem(
-    summary: com.friday.wimm.data.repository.MerchantSummary,
+    summary: MerchantSummary,
+    category: String?,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     onViewDetails: () -> Unit = {}
@@ -470,9 +513,18 @@ private fun RecentTransactionItem(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(summary.merchant, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text("${summary.expenseCount + summary.incomeCount}笔", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!compact && summary.lastTimestamp > 0) {
-                    Text(dateFormat.format(Date(summary.lastTimestamp)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (category != null) CategoryTag(category, Modifier.weight(1f, fill = false), compact = true)
+                    val count = summary.expenseCount + summary.incomeCount
+                    val details = buildList {
+                        if (count > 1) add("$count 笔")
+                        if (!compact && summary.lastTimestamp > 0) add(dateFormat.format(Date(summary.lastTimestamp)))
+                    }
+                    if (details.isNotEmpty()) {
+                        Text(details.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
