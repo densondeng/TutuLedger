@@ -9,9 +9,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -26,8 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.friday.wimm.data.model.defaultCategories
-import com.friday.wimm.ui.theme.DetailLayout
-import com.friday.wimm.ui.theme.LocalDark
+import com.friday.wimm.ui.theme.*
 
 @Composable
 internal fun DetailDialog(
@@ -46,11 +49,11 @@ internal fun DetailDialog(
             }
         }
         val colors = MaterialTheme.colorScheme
-        val ticket = layout == DetailLayout.RECEIPT
-        val background = if (ticket && !dark) Color(0xffebe4d8) else colors.background
-        val shape = RoundedCornerShape(layout.skin.radius.dp)
-        Surface(Modifier.fillMaxSize(), color = background, contentColor = colors.onBackground) {
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
+        val ticket = layout == DetailLayout.RECEIPT && LocalAppearance.current.skin == Skin.TICKET
+        val shape = MaterialTheme.shapes.large
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val insets = if (importing) WindowInsets.safeDrawing else WindowInsets.safeDrawing.union(WindowInsets(bottom = 24.dp))
+            Column(Modifier.windowInsetsPadding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (importing) {
@@ -78,7 +81,7 @@ internal fun DetailDialog(
                     when (layout) {
                         DetailLayout.LIST -> fields.ListDetail(category)
                         DetailLayout.QUICK -> fields.QuickDetail(categories, category, saving, onCategory)
-                        DetailLayout.RECEIPT -> fields.ReceiptDetail(background)
+                        DetailLayout.RECEIPT -> fields.ReceiptDetail()
                     }
                 }
                 if (rememberMerchant && error == null) Text("保存后，同名商户默认归入「$category」",
@@ -109,7 +112,7 @@ private fun DetailWindow(importing: Boolean, saving: Boolean, onDismiss: () -> U
     } else {
         Dialog(onDismissRequest = { if (!saving) onDismiss() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-            content = content)
+            content = { ThemePage(content) })
     }
 }
 
@@ -118,23 +121,29 @@ private class DetailFields(val display: Map<Field, String>, val onEdit: (Field) 
     fun Value(field: Field, modifier: Modifier = Modifier, color: Color = LocalContentColor.current,
         size: Int = 15, family: FontFamily? = null) {
         val text = display.getValue(field)
-        val fontSize = if (field == Field.AMOUNT) (385 / text.length).coerceIn(16, size) else size
         Row(Modifier.clickable(onClickLabel = "修改${field.label}") { onEdit(field) }.then(modifier),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f, fill = false), textAlign = TextAlign.Center, color = color,
-                fontSize = fontSize.sp, lineHeight = (fontSize + 5).sp, fontFamily = family,
-                fontWeight = if (field == Field.AMOUNT) FontWeight.ExtraBold else FontWeight.SemiBold)
+            val label = Modifier.weight(1f, fill = false)
+            if (field == Field.AMOUNT) {
+                val style = LocalHomeStyle.current
+                val font = if (style.font == AmountFont.SYSTEM) family else amountFont(style)
+                ThemeAmount(text, LocalTextStyle.current.copy(color = color, textAlign = TextAlign.Center,
+                    fontSize = size.sp, fontFamily = font, fontWeight = FontWeight.ExtraBold), label)
+            } else {
+                Text(text, label, textAlign = TextAlign.Center, color = color, fontSize = size.sp,
+                    lineHeight = (size + 5).sp, fontFamily = family, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.width(6.dp))
             LineIcon(DetailIcon.Pen, 14.dp, color.copy(.64f))
         }
     }
 
     @Composable
-    fun Direction(quick: Boolean = false) {
+    fun Direction() {
         val colors = MaterialTheme.colorScheme
-        Surface(shape = CircleShape, color = if (quick) Color.White.copy(.16f) else colors.primaryContainer) {
+        Surface(shape = CircleShape, color = colors.surface) {
             Value(Field.TYPE, Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                if (quick) Color.White else colors.primary, 13)
+                colors.primary, 13)
         }
     }
 
@@ -142,7 +151,7 @@ private class DetailFields(val display: Map<Field, String>, val onEdit: (Field) 
     fun Group(vararg fields: Field, layout: DetailLayout) {
         val ticket = layout == DetailLayout.RECEIPT
         val colors = MaterialTheme.colorScheme
-        Surface(shape = RoundedCornerShape(if (ticket) 0.dp else 18.dp)) {
+        Surface(shape = if (ticket) RoundedCornerShape(0.dp) else MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                 fields.forEachIndexed { index, field ->
                     if (index > 0 && !ticket) HorizontalDivider(color = colors.outlineVariant.copy(.62f))
@@ -192,14 +201,11 @@ private fun DetailFields.ListDetail(category: String) {
 @Composable
 private fun DetailFields.QuickDetail(categories: List<String>, category: String, saving: Boolean, onCategory: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(22.dp)) {
-        Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xff493eaa), Color(0xff7061da))))) {
-            OrbitArt(Modifier.align(Alignment.CenterEnd).offset(x = 22.dp, y = 14.dp).size(132.dp))
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Direction(quick = true)
-                Value(Field.AMOUNT, color = Color.White, size = 36)
-                Value(Field.MERCHANT, color = Color.White)
-            }
+    Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
+        ThemeHighlight {
+            Direction()
+            Value(Field.AMOUNT, size = 36)
+            Value(Field.MERCHANT)
         }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !saving) { onEdit(Field.CATEGORY) }
@@ -240,23 +246,43 @@ private fun DetailFields.QuickDetail(categories: List<String>, category: String,
 }
 
 @Composable
-private fun DetailFields.ReceiptDetail(background: Color) {
+private fun DetailFields.ReceiptDetail() {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(colors.surface).drawWithContent {
-        drawContent()
+    val appearance = LocalAppearance.current
+    val art = if (appearance.useCustomTheme) null else appearance.skin.illustration
+    Column(Modifier.fillMaxWidth().drawWithCache {
         val count = (size.width / 16.dp.toPx()).toInt().coerceAtLeast(1)
         val step = size.width / count
-        repeat(count) { i ->
-            val x = step * (i + .5f)
-            drawCircle(background, step * .4f, Offset(x, 0f))
-            drawCircle(background, step * .4f, Offset(x, size.height))
+        // 让票边的缺口透出实际背景，包括插画和自定义背景图。
+        val paper = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(Offset.Zero, size))
+            repeat(count) { i ->
+                val x = step * (i + .5f)
+                addOval(Rect(Offset(x, 0f), step * .4f))
+                addOval(Rect(Offset(x, size.height), step * .4f))
+            }
+        }
+        onDrawWithContent {
+            clipPath(paper) {
+                drawRect(colors.surface)
+                this@onDrawWithContent.drawContent()
+            }
         }
     }.padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             HorizontalDivider(Modifier.weight(1f))
+            if (art != null) {
+                Image(painterResource(art.title), null, Modifier.padding(start = 8.dp).size(36.dp))
+            } else {
+                ThemeMark()
+            }
             Text("交易凭证", Modifier.padding(horizontal = 10.dp), color = colors.primary,
                 style = MaterialTheme.typography.labelMedium, letterSpacing = 4.sp)
+            if (art != null) {
+                Image(painterResource(art.recent), null, Modifier.padding(end = 8.dp).size(36.dp))
+            }
             HorizontalDivider(Modifier.weight(1f))
         }
         Value(Field.MERCHANT, Modifier.padding(horizontal = 14.dp), size = 19, family = FontFamily.Serif)

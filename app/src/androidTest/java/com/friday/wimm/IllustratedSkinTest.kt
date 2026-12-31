@@ -13,11 +13,10 @@ import org.junit.Test
 class IllustratedSkinTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun switchAndRestorePresetsWithoutChangingDetailLayout() {
+    @Test fun illustratedSkinsUseReceiptsInAllDisplayModes() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
         val previous = prefs.all
-        val layout = Appearance(context).detailLayout
         fun click(title: String) = compose.onNodeWithText(title).performScrollTo().performClick()
         try {
             compose.setContent { WhereIsMyMoneyTheme { SettingsScreen() } }
@@ -30,13 +29,13 @@ class IllustratedSkinTest {
                     val saved = Appearance(context)
                     assertEquals(skin, saved.skin)
                     assertEquals(mode, saved.mode)
-                    assertEquals(layout, saved.detailLayout)
+                    assertEquals(DetailLayout.RECEIPT, saved.detailLayout)
                     assertFalse(saved.useCustomTheme)
                 }
             }
         } finally {
             prefs.edit().apply {
-                for (key in listOf("skin", "mode", "detail_layout")) putString(key, previous[key] as? String)
+                for (key in listOf("skin", "mode")) putString(key, previous[key] as? String)
                 val enabled = previous["use_custom_theme"] as? Boolean
                 if (enabled == null) remove("use_custom_theme") else putBoolean("use_custom_theme", enabled)
             }.apply()

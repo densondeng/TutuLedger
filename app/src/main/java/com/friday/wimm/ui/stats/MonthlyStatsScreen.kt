@@ -1,5 +1,8 @@
 package com.friday.wimm.ui.stats
 
+import com.friday.wimm.ui.theme.ThemeMark
+import com.friday.wimm.ui.theme.ThemeAmount
+import com.friday.wimm.ui.theme.ThemeHighlight
 import com.friday.wimm.ui.transaction.CategoryTag
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
@@ -107,6 +110,7 @@ internal fun MonthlyStatsScreen(cache: LedgerCache, version: Long, active: Boole
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ThemeMark()
                 Text("消费统计", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 TextButton(onClick = { selectMonth(current) }, enabled = period != null || month != current) { Text("本月") }
                 if (active && result.data != null && (result.loading || result.failed)) {
@@ -154,15 +158,18 @@ internal fun MonthlyStatsScreen(cache: LedgerCache, version: Long, active: Boole
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemeHighlight {
                     Text("支出 · ${data.expenseCount} 笔", style = MaterialTheme.typography.labelLarge)
-                    Text(money(data.expense), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    ThemeAmount(money(data.expense), MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
                     if (period == null) {
                         val comparison = if (month == current) "上月同期" else "上月"
                         val change = data.changePercent?.let { String.format(Locale.CHINA, "  %+.1f%%", it) }.orEmpty()
                         Text("$comparison ${money(data.previousExpense)}$change", style = MaterialTheme.typography.bodySmall)
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HorizontalDivider(Modifier.padding(bottom = 6.dp))
                     Row {
                         Metric("收入 · ${data.incomeCount} 笔", data.income)
                         Metric("结余", data.balance)

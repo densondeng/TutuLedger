@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.friday.wimm.ui.theme.ThemeTopBar
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -78,8 +79,9 @@ fun ChartAnalysisScreen(
     val chartNames = listOf("柱状图", "饼状图", "折线图")
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            ThemeTopBar(
                 title = { Text("图表分析") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

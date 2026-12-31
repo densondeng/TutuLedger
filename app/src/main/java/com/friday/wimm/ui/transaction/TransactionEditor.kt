@@ -18,8 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.friday.wimm.ui.theme.LocalAppearance
-import com.friday.wimm.ui.theme.LocalDark
-import com.friday.wimm.ui.theme.palette
+import com.friday.wimm.ui.theme.ThemeMark
 import com.friday.wimm.MyApplication
 import com.friday.wimm.data.model.Transaction
 import com.friday.wimm.data.model.CategoryRules
@@ -70,7 +69,12 @@ internal fun ManualEntryDialog(onDismiss: () -> Unit, onSaved: (Transaction) -> 
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("记一笔") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ThemeMark()
+                Text("记一笔")
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,23 +283,20 @@ internal fun TransactionEditor(tx: Transaction, onDismiss: () -> Unit, onChanged
         }
     }
     val layout = LocalAppearance.current.detailLayout
-    val dark = LocalDark.current
-    MaterialTheme(colorScheme = remember(layout, dark) { palette(layout.skin, dark) }) {
-        DetailDialog(layout, display, categories, category.ifBlank { merchantCategory ?: keywordCategory.orEmpty() },
-            importing, saving, error, rememberMerchant = categoryEdited && category.isNotBlank() && canRememberMerchant(name),
-            onEdit = ::edit,
-            onCategory = { change(Field.CATEGORY, it) }, onDismiss = onDismiss,
-            onSave = { persist(false) }, onDelete = { deleting = true })
-        active?.let { field ->
-            val choices = when (field) {
-                Field.TYPE -> directions
-                Field.CHANNEL -> channels
-                Field.CATEGORY -> linkedMapOf("" to "跟随商户") + categories.associateWith { it }
-                else -> emptyMap()
-            }
-            EditFieldDialog(field, fields[field].orEmpty(), choices,
-                onChange = { change(field, it) }, onDismiss = { active = null })
+    DetailDialog(layout, display, categories, category.ifBlank { merchantCategory ?: keywordCategory.orEmpty() },
+        importing, saving, error, rememberMerchant = categoryEdited && category.isNotBlank() && canRememberMerchant(name),
+        onEdit = ::edit,
+        onCategory = { change(Field.CATEGORY, it) }, onDismiss = onDismiss,
+        onSave = { persist(false) }, onDelete = { deleting = true })
+    active?.let { field ->
+        val choices = when (field) {
+            Field.TYPE -> directions
+            Field.CHANNEL -> channels
+            Field.CATEGORY -> linkedMapOf("" to "跟随商户") + categories.associateWith { it }
+            else -> emptyMap()
         }
+        EditFieldDialog(field, fields[field].orEmpty(), choices,
+            onChange = { change(field, it) }, onDismiss = { active = null })
     }
     if (deleting) {
         AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这笔交易？") },

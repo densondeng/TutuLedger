@@ -35,7 +35,7 @@ private val puppies = IllustratedSkin(
 private val sponge = IllustratedSkin(
     R.drawable.sea_banner, R.drawable.sea_banner_night, R.drawable.sea_coast, R.drawable.sea_coast_night,
     R.drawable.sea_action, R.drawable.sea_title, R.drawable.sea_recent,
-    Color(0xFF402C1B), Color(0xFF64412C), Color(0xFFC99B4E)
+    Color(0xFF402C1B), Color(0xFF64412C), Color(0xFF6ACAE2)
 )
 
 internal val Skin.illustration: IllustratedSkin?

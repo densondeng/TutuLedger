@@ -19,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.friday.wimm.ui.theme.ThemeTopBar
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalContext
@@ -80,8 +82,9 @@ fun AutoRecordScreen(
     LaunchedEffect(Unit) { contentVisible = true }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            ThemeTopBar(
                 title = { Text("自动识别") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

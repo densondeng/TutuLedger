@@ -36,7 +36,7 @@ internal fun CustomThemeScreen(onBack: () -> Unit) {
     val appearance = LocalAppearance.current
     val skin = appearance.skin
     val currentDark = LocalDark.current
-    val initial = remember(skin) { ThemeDesign(CustomTheme.fromSkin(skin)) }
+    val initial = remember(skin) { ThemeDesign(CustomTheme.fromSkin(skin), HomeStyle(detailLayout = skin.detailLayout)) }
     var design by rememberSaveable { mutableStateOf(appearance.design ?: initial) }
     val draft = design.colors
     val history = remember { ThemeHistory() }
@@ -206,6 +206,10 @@ internal fun CustomThemeScreen(onBack: () -> Unit) {
             }
             if (busy || !ready) return@Column
             if (layout) {
+                Text("交易详情样式", style = MaterialTheme.typography.titleMedium)
+                DetailLayoutPicker(design.home.detailLayout ?: skin.detailLayout, draft.previewColors(skin, dark)) {
+                    change(design.copy(home = design.home.copy(detailLayout = it)))
+                }
                 LayoutEditor(design.home, dark, { target ->
                     slot = target
                     art.launch(if (slot == Artwork.FONT) arrayOf("*/*") else arrayOf("image/*"))

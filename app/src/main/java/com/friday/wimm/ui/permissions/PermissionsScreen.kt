@@ -22,6 +22,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.friday.wimm.ui.theme.ThemeTopBar
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -89,8 +91,9 @@ fun PermissionsScreen(onAllGranted: () -> Unit, onBack: (() -> Unit)? = null) {
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            ThemeTopBar(
                 title = { Text("权限设置") },
                 navigationIcon = {
                     if (onBack != null) {

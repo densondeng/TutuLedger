@@ -24,7 +24,7 @@ class DetailLayoutTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as MyApplication
         val prefs = app.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
-        val previous = listOf("detail_layout", "skin", "mode").associateWith { prefs.getString(it, null) }
+        val previous = prefs.all
         val editing = mutableStateOf(false)
         val tx = Transaction(id = Long.MAX_VALUE, amount = 21.9, merchant = "南街小馆 · 科技园店", source = "wechat",
             categoryId = app.databaseHelper.getAllCategories().first { it.name == "食品" }.id,
@@ -33,9 +33,8 @@ class DetailLayoutTest {
             compose.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         }
         try {
-            prefs.edit().putString("detail_layout", "unknown").apply()
-            assertEquals(DetailLayout.QUICK, Appearance(app).detailLayout)
-            prefs.edit().remove("detail_layout").apply()
+            prefs.edit().putString("skin", "ORBIT").putBoolean("use_custom_theme", false).apply()
+            assertEquals(Skin.PINE, Appearance(app).skin)
             compose.setContent {
                 WhereIsMyMoneyTheme {
                     if (editing.value) TransactionEditor(tx, onDismiss = { editing.value = false }, onChanged = { error("意外保存") })
@@ -43,16 +42,16 @@ class DetailLayoutTest {
                 }
             }
             click("外观与主题")
-            compose.onNodeWithText("B 快捷分类").assertIsSelected()
-            val combinations = listOf("白天", "黑夜").flatMap { mode -> DetailLayout.entries.map { mode to it } }
-            for ((mode, layout) in combinations) {
-                click(layout.title)
-                click("星轨")
+            compose.onNodeWithText("星轨").assertDoesNotExist()
+            val combinations = listOf("白天", "黑夜").flatMap { mode -> Skin.entries.map { mode to it } }
+            for ((mode, skin) in combinations) {
+                val layout = skin.detailLayout
+                click(skin.title)
                 click(mode)
-                compose.onNodeWithText(layout.title).assertIsSelected()
+                compose.onNodeWithText(skin.title).assertIsSelected()
                 val saved = Appearance(app)
                 assertEquals(layout, saved.detailLayout)
-                assertEquals(Skin.ORBIT, saved.skin)
+                assertEquals(skin, saved.skin)
                 assertEquals(mode, saved.mode.title)
                 compose.runOnIdle { editing.value = true }
                 compose.onNodeWithText("交易详情").assertExists()
@@ -76,11 +75,13 @@ class DetailLayoutTest {
                 compose.onNodeWithText("取消").performSemanticsAction(SemanticsActions.OnClick)
                 compose.onNodeWithText("交易详情").assertDoesNotExist()
                 click("外观与主题")
-                compose.onNodeWithText(layout.title).assertIsSelected()
+                compose.onNodeWithText(skin.title).assertIsSelected()
             }
         } finally {
             prefs.edit().apply {
-                previous.forEach { (key, value) -> putString(key, value) }
+                for (key in listOf("skin", "mode")) putString(key, previous[key] as? String)
+                val enabled = previous["use_custom_theme"] as? Boolean
+                if (enabled == null) remove("use_custom_theme") else putBoolean("use_custom_theme", enabled)
             }.apply()
         }
     }

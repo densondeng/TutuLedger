@@ -28,6 +28,7 @@ private val assetId = Regex("[0-9a-f]{64}")
 
 internal data class HomeStyle(
     val layout: BannerLayout = BannerLayout.SKIN,
+    val detailLayout: DetailLayout? = null,
     val font: AmountFont = AmountFont.SYSTEM,
     val radius: Int? = null,
     val shadow: Int = 0,
@@ -50,6 +51,7 @@ internal data class HomeStyle(
     fun settings(local: Boolean): String = buildString {
         appendLine("WIMM-STYLE 2")
         appendLine("layout=$layout")
+        if (detailLayout != null) appendLine("detailLayout=$detailLayout")
         appendLine("font=$font")
         if (radius != null) appendLine("radius=$radius")
         appendLine("shadow=$shadow")
@@ -78,6 +80,7 @@ internal data class HomeStyle(
             val style = try {
                 HomeStyle(
                     layout = BannerLayout.valueOf(fields.remove("layout") ?: "SKIN"),
+                    detailLayout = fields.remove("detailLayout")?.let { DetailLayout.valueOf(it) },
                     font = AmountFont.valueOf(fields.remove("font") ?: "SYSTEM"),
                     radius = fields.remove("radius")?.toInt(),
                     shadow = fields.remove("shadow")?.toInt() ?: 0,

@@ -95,8 +95,7 @@ internal fun DataTools(app: MyApplication, diagnostics: Boolean, onBack: () -> U
                     preview = null
                     runTask("恢复完成") {
                         withContext(Dispatchers.IO) { backup.restore(doc) }
-                        appearance.select(Skin.valueOf(doc.getString("skin")), LedgerDisplayMode.valueOf(doc.getString("mode")),
-                            DetailLayout.fromName(doc.optString("detail_layout")))
+                        appearance.select(Skin.valueOf(doc.getString("skin")), LedgerDisplayMode.valueOf(doc.getString("mode")))
                     }
                 }) { Text("覆盖并恢复") }
             }, dismissButton = { TextButton(onClick = { preview = null }) { Text("取消") } })

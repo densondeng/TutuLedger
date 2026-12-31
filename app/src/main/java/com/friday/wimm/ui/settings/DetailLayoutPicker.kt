@@ -10,13 +10,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -25,17 +23,14 @@ import androidx.compose.ui.unit.dp
 import com.friday.wimm.ui.theme.*
 
 @Composable
-internal fun DetailLayoutPicker() {
-    val appearance = LocalAppearance.current
-    val dark = LocalDark.current
+internal fun DetailLayoutPicker(current: DetailLayout, colors: ColorScheme, onSelect: (DetailLayout) -> Unit) {
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DetailLayout.entries.forEach { layout ->
-            val selected = layout == appearance.detailLayout
-            val colors = remember(layout, dark) { palette(layout.skin, dark) }
+            val selected = layout == current
             val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Surface(
                 modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
-                    onClick = { appearance.select(detailLayout = layout) }),
+                    onClick = { onSelect(layout) }),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(if (selected) 2.dp else 1.dp, border)
             ) {
@@ -61,9 +56,9 @@ internal fun DetailLayoutPicker() {
                                         }
                                     }
                                     DetailLayout.QUICK -> {
-                                        drawRoundRect(Color(0xff5a49cd), Offset(14f, 7f), Size(60f, 24f), CornerRadius(6f))
-                                        drawCircle(Color.White.copy(alpha = .18f), 9f, Offset(61f, 19f))
-                                        drawRect(Color.White, Offset(20f, 17f), Size(22f, 4f))
+                                        drawRoundRect(colors.primary, Offset(14f, 7f), Size(60f, 24f), CornerRadius(6f))
+                                        drawCircle(colors.onPrimary.copy(alpha = .18f), 9f, Offset(61f, 19f))
+                                        drawRect(colors.onPrimary, Offset(20f, 17f), Size(22f, 4f))
                                         repeat(6) { i ->
                                             val pos = Offset(14f + i % 3 * 21, 35f + i / 3 * 14)
                                             drawRoundRect(if (i == 0) colors.primaryContainer else colors.surface,

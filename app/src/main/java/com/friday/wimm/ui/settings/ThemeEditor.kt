@@ -51,11 +51,11 @@ internal fun DesignPreview(design: ThemeDesign, dark: Boolean, skin: Skin, expan
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.background,
                 contentColor = colors.onBackground) {
                 Box {
-                    HomeBackdrop(Modifier.matchParentSize())
+                    CustomBackdrop(Modifier.matchParentSize())
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(style.spacing.dp)) {
                         if (expanded) Text("我的账本 · 示例", style = MaterialTheme.typography.titleMedium)
                         if (expanded && style.showStats && style.statsFirst) ExampleStats()
-                        if (style.showBanner) LedgerBanner("本月支出", 3628.5, 8000.0, 39, listOf(2, 5, 4, 7, 3, 6))
+                        if (style.showBanner) LedgerBanner("本月支出", 3628.5, 8000.0, 39)
                         if (expanded && style.showStats && !style.statsFirst) ExampleStats()
                         if (expanded || !style.showBanner) {
                             Text("最近交易", style = MaterialTheme.typography.titleMedium)

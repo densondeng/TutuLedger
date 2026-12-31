@@ -134,6 +134,7 @@ fun SettingsScreen(onSubPageChanged: (Boolean) -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(mainScroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            ThemeMark()
             Text("设置", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             FilledTonalButton(onClick = chooseImage, enabled = !reading) {
                 if (reading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -224,6 +225,7 @@ internal fun SettingsDetail(title: String, onBack: () -> Unit,
             IconButton(onClick = onBack, enabled = backEnabled) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
             }
+            ThemeMark()
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
@@ -249,10 +251,12 @@ private fun AppearanceSettings(scroll: ScrollState, onBack: () -> Unit, onTheme:
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("皮肤", style = MaterialTheme.typography.titleMedium)
-                Skin.entries.chunked(3).forEach { skins ->
+                Text("选择皮肤后，页面背景和交易详情样式会一起切换。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Skin.entries.chunked(2).forEach { skins ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         skins.forEach { skin ->
-                            val selected = appearance.skin == skin
+                            val selected = !appearance.useCustomTheme && appearance.skin == skin
                             Surface(
                                 modifier = Modifier.weight(1f).selectable(selected, role = Role.RadioButton,
                                     onClick = {
@@ -264,11 +268,15 @@ private fun AppearanceSettings(scroll: ScrollState, onBack: () -> Unit, onTheme:
                                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Column {
-                                    SkinArt(skin, Modifier.fillMaxWidth().height(if (skin.illustration == null) 60.dp else 72.dp), listOf(4, 8, 5, 7, 3, 6, 9))
+                                    SkinArt(skin, Modifier.fillMaxWidth().aspectRatio(348f / 192f))
                                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        Text(skin.title, fontWeight = FontWeight.SemiBold)
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(skin.title, fontWeight = FontWeight.SemiBold)
+                                            Text(skin.detailLayout.title, style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                         if (selected) Icon(Icons.Default.Check, "已选", Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.primary)
                                     }
@@ -293,8 +301,6 @@ private fun AppearanceSettings(scroll: ScrollState, onBack: () -> Unit, onTheme:
                         }
                     }
                 }
-                Text("交易详情样式", style = MaterialTheme.typography.titleMedium)
-                DetailLayoutPicker()
             }
         }
         Card(Modifier.fillMaxWidth()) {

@@ -41,9 +41,29 @@ class ThemePackageTest {
         assertEquals(HomeStyle(radius = 0), HomeStyle.parse("WIMM-STYLE 2\nradius=0", false))
     }
 
+    @Test fun presetLayoutsAndLegacyBackup() {
+        assertEquals(Skin.PINE, Skin.fromBackup("ORBIT"))
+        assertThrows(IllegalArgumentException::class.java) { Skin.fromBackup("INVALID") }
+        assertEquals(DetailLayout.LIST, Skin.PINE.detailLayout)
+        assertEquals(DetailLayout.RECEIPT, Skin.TICKET.detailLayout)
+        assertEquals(DetailLayout.RECEIPT, Skin.PUPPIES.detailLayout)
+        assertEquals(DetailLayout.RECEIPT, Skin.SPONGE.detailLayout)
+    }
+
+    @Test fun transactionLayoutSurvivesExportAndRestart() {
+        val base = ThemeDesign.restore(legacy)
+        for (layout in DetailLayout.entries) {
+            val design = base.copy(home = HomeStyle(detailLayout = layout))
+            val out = ByteArrayOutputStream()
+            ThemePackage.write(out, design) { error("unexpected") }
+            val imported = ThemePackage.read(out.toByteArray().inputStream()) { _, _ -> error("unexpected") }
+            assertEquals(design, ThemeDesign.restore(imported.localText()))
+        }
+    }
+
     @Test fun invalidLayoutAndFileEntriesAreRejected() {
         for (line in listOf("unknown=x", "opacity=49", "shadow=13", "radius=-1", "spacing=25",
-            "compact=yes", "font=missing", "layout=none", "radius=2\nradius=5", "light-page.webp=$id")) {
+            "compact=yes", "font=missing", "layout=none", "detailLayout=none", "radius=2\nradius=5", "light-page.webp=$id")) {
             assertThrows(IllegalArgumentException::class.java) { HomeStyle.parse("WIMM-STYLE 2\n$line", false) }
         }
         for ((name, content) in mapOf("../bad" to "x", "style.txt" to "WIMM-STYLE 2\nfont=CUSTOM",

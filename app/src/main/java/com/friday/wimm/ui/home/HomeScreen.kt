@@ -172,7 +172,6 @@ internal fun HomeScreen(cards: List<Card>, globalCard: Card, cache: LedgerCache,
                     }
                     Text(when (skin) {
                         Skin.PINE, Skin.PUPPIES, Skin.SPONGE -> "我的账本"
-                        Skin.ORBIT -> "收支概览"
                         Skin.TICKET -> context.getString(R.string.app_name)
                     }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     if (active) RefreshStatus(result, cache.home::retry)
@@ -188,7 +187,7 @@ internal fun HomeScreen(cards: List<Card>, globalCard: Card, cache: LedgerCache,
                     if (style.showBanner) item {
                         val overview = snapshot.overview
                         LedgerBanner("${cache.today.monthValue} 月支出", overview.months.last() / 100.0,
-                            overview.income / 100.0, overview.expenseCount, overview.months)
+                            overview.income / 100.0, overview.expenseCount)
                     }
                 }
                 if (!style.statsFirst) banner()

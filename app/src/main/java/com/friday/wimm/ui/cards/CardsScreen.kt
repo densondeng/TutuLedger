@@ -17,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.friday.wimm.ui.theme.ThemeTopBar
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,10 +44,10 @@ fun CardsScreen(
 
     BackHandler(onBack = onBack)
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            ThemeTopBar(
                 title = { Text("卡片管理", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                 },

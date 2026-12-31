@@ -6,7 +6,6 @@ import android.database.Cursor
 import android.net.Uri
 import androidx.core.database.sqlite.transaction
 import com.friday.wimm.MyApplication
-import com.friday.wimm.ui.theme.DetailLayout
 import com.friday.wimm.ui.theme.Skin
 import com.friday.wimm.ui.theme.LedgerDisplayMode
 import org.json.JSONArray
@@ -21,8 +20,7 @@ class LedgerBackup(private val app: MyApplication) {
 
     fun write(uri: Uri) {
         val doc = JSONObject().put("format", "wimm-1").put("schema", DatabaseHelper.DATABASE_VERSION)
-            .put("skin", prefs.getString("skin", "PINE")).put("mode", prefs.getString("mode", "SYSTEM"))
-            .put("detail_layout", DetailLayout.fromName(prefs.getString("detail_layout", null)).name)
+            .put("skin", Skin.fromBackup(prefs.getString("skin", null) ?: "PINE").name).put("mode", prefs.getString("mode", "SYSTEM"))
             .put("hidden_home_cards", JSONArray(prefs.getStringSet("hidden_home_cards", emptySet()).orEmpty()))
             .put("card", prefs.getLong("selected_card_id", -1))
         app.databaseHelper.readableDatabase.transaction {
@@ -65,7 +63,7 @@ class LedgerBackup(private val app: MyApplication) {
         }
         val doc = JSONObject(bytes.toString("UTF-8"))
         require(doc.getString("format") == "wimm-1" && doc.getInt("schema") in 8..DatabaseHelper.DATABASE_VERSION)
-        Skin.valueOf(doc.getString("skin"))
+        doc.put("skin", Skin.fromBackup(doc.getString("skin")).name)
         LedgerDisplayMode.valueOf(doc.getString("mode"))
         doc.getLong("card")
         if (doc.has("hidden_home_cards")) {
@@ -116,8 +114,7 @@ class LedgerBackup(private val app: MyApplication) {
             val hiddenIds = (0 until hidden.length()).map { hidden.getLong(it).toString() }.toSet()
             check(prefs.edit().putStringSet("hidden_home_cards", hiddenIds)
                 .putLong("selected_card_id", doc.getLong("card"))
-                .putString("skin", doc.getString("skin")).putString("mode", doc.getString("mode"))
-                .putString("detail_layout", DetailLayout.fromName(doc.optString("detail_layout")).name).commit())
+                .putString("skin", doc.getString("skin")).putString("mode", doc.getString("mode")).commit())
         }
         app.databaseHelper.changed()
         app.getSystemService(android.app.NotificationManager::class.java).cancelAll()

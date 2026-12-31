@@ -15,7 +15,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
@@ -94,25 +93,6 @@ internal fun LineIcon(icon: DetailIcon, width: Dp = 18.dp, color: Color = LocalC
         scale(size.width / 24, pivot = Offset.Zero) {
             drawPath(icon.path, color, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-    }
-}
-
-@Composable
-internal fun OrbitArt(modifier: Modifier) {
-    Canvas(modifier) {
-        val line = Color.White.copy(.24f)
-        val stroke = Stroke(1.dp.toPx())
-        rotate(-38f) {
-            for ((rx, ry) in listOf(100 to 37, 109 to 51, 81 to 26, 52 to 52, 45 to 45)) {
-                val radius = Offset(rx.dp.toPx(), ry.dp.toPx())
-                drawOval(line, center - radius, Size(2 * radius.x, 2 * radius.y), style = stroke)
-            }
-            drawCircle(Color.White.copy(.55f), 5.dp.toPx(), center - Offset(56.dp.toPx(), 30.dp.toPx()))
-        }
-        val star = center - Offset(15.dp.toPx(), 62.dp.toPx())
-        val ray = 7.dp.toPx()
-        drawLine(line, star - Offset(0f, ray), star + Offset(0f, ray), 2.dp.toPx())
-        drawLine(line, star - Offset(ray, 0f), star + Offset(ray, 0f), 2.dp.toPx())
     }
 }
 

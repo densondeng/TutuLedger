@@ -12,17 +12,19 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-enum class Skin(val title: String, val radius: Int) {
-    PINE("松间", 20), ORBIT("星轨", 24), TICKET("票根", 9),
-    PUPPIES("线条小狗", 22), SPONGE("海绵宝宝", 22)
-}
-
-enum class DetailLayout(val title: String, val skin: Skin) {
-    LIST("A 松间清单", Skin.PINE), QUICK("B 快捷分类", Skin.ORBIT), RECEIPT("C 纸质小票", Skin.TICKET);
+enum class Skin(val title: String, val radius: Int, val detailLayout: DetailLayout) {
+    PINE("松间", 20, DetailLayout.LIST),
+    TICKET("票根", 9, DetailLayout.RECEIPT),
+    PUPPIES("线条小狗", 22, DetailLayout.RECEIPT),
+    SPONGE("海绵宝宝", 22, DetailLayout.RECEIPT);
 
     companion object {
-        fun fromName(name: String?) = entries.find { it.name == name } ?: QUICK
+        fun fromBackup(name: String) = if (name == "ORBIT") PINE else valueOf(name)
     }
+}
+
+enum class DetailLayout(val title: String) {
+    LIST("明细清单"), QUICK("快捷分类"), RECEIPT("纸质小票")
 }
 
 enum class LedgerDisplayMode(val title: String) {
@@ -80,15 +82,13 @@ class Appearance(context: Context) {
     var mode by mutableStateOf(LedgerDisplayMode.entries.find { it.name == prefs.getString("mode", null) } ?: LedgerDisplayMode.SYSTEM)
         private set
 
-    var detailLayout by mutableStateOf(DetailLayout.fromName(prefs.getString("detail_layout", null)))
-        private set
+    val detailLayout: DetailLayout
+        get() = if (useCustomTheme) design?.home?.detailLayout ?: skin.detailLayout else skin.detailLayout
 
-    fun select(skin: Skin = this.skin, mode: LedgerDisplayMode = this.mode, detailLayout: DetailLayout = this.detailLayout) {
+    fun select(skin: Skin = this.skin, mode: LedgerDisplayMode = this.mode) {
         this.skin = skin
         this.mode = mode
-        this.detailLayout = detailLayout
-        prefs.edit().putString("skin", skin.name).putString("mode", mode.name)
-            .putString("detail_layout", detailLayout.name).apply()
+        prefs.edit().putString("skin", skin.name).putString("mode", mode.name).apply()
     }
 }
 
@@ -99,13 +99,11 @@ internal fun palette(skin: Skin, dark: Boolean): ColorScheme {
     val values = when (skin) {
         Skin.PINE -> if (dark) listOf(0xFF0D1D1C, 0xFF172D2B, 0xFFE0F6ED, 0xFF8AE2C7, 0xFF23453C)
             else listOf(0xFFF2F6F4, 0xFFFFFFFF, 0xFF143832, 0xFF0D7663, 0xFFD9EEE6)
-        Skin.ORBIT -> if (dark) listOf(0xFF141421, 0xFF212037, 0xFFF2EFFF, 0xFFB8ADFF, 0xFF3A335E)
-            else listOf(0xFFF4F4FC, 0xFFFFFFFF, 0xFF211E40, 0xFF5A49CD, 0xFFE5E1FF)
         Skin.TICKET -> if (dark) listOf(0xFF201E1C, 0xFF2E2A26, 0xFFFBF0DC, 0xFFFFB277, 0xFF4B3927)
             else listOf(0xFFFBF5E9, 0xFFFFFDF7, 0xFF332A23, 0xFFA04323, 0xFFF8DFB1)
         Skin.PUPPIES -> if (dark) listOf(0xFF102946, 0xFF1C3858, 0xFFE5F3FF, 0xFF90C8FF, 0xFF325179)
             else listOf(0xFFE3F4FF, 0xFFFFFFFF, 0xFF234568, 0xFF225F95, 0xFFB6DFFF)
-        Skin.SPONGE -> if (dark) listOf(0xFF2B2421, 0xFF43362C, 0xFFFFF2CA, 0xFFE6BD67, 0xFF634D33)
+        Skin.SPONGE -> if (dark) listOf(0xFF11304D, 0xFF204866, 0xFFF1FBFF, 0xFFFFD566, 0xFF185779)
             else listOf(0xFFFFF6DA, 0xFFFFFDF6, 0xFF453323, 0xFF894C1D, 0xFFF4D786)
     }.map { Color(it) }
     return scheme(dark, values)
@@ -156,13 +154,13 @@ fun WhereIsMyMoneyTheme(content: @Composable () -> Unit) {
         if (appearance.simpleEffects) selected.copy(shadow = 0, gradient = false, opacity = 100,
             assets = selected.assets.filterKeys { it == Artwork.FONT }) else selected
     }
-    val shape = RoundedCornerShape(skin.radius.dp)
+    val shape = RoundedCornerShape((home.radius ?: skin.radius).dp)
     CompositionLocalProvider(LocalAppearance provides appearance, LocalDark provides dark, LocalHomeStyle provides home) {
         MaterialTheme(
             colorScheme = remember(skin, dark, custom) { custom?.previewColors(skin, dark) ?: palette(skin, dark) },
             shapes = Shapes(medium = shape, large = shape),
             typography = Typography,
-            content = content
+            content = { ThemePage(content) }
         )
     }
 }

@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.friday.wimm.ui.theme.ThemeTopBar
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.friday.wimm.MyApplication
@@ -105,8 +107,8 @@ internal fun CategoryRuleScreen(onBack: () -> Unit) {
         rules.filter { it.kind == kind && (it.term.contains(query, true) || it.category.contains(query, true)) }
     }
     val enabled = ready && !busy
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("自动分类规则") }, navigationIcon = {
+    Scaffold(containerColor = Color.Transparent, topBar = {
+        ThemeTopBar(title = { Text("自动分类规则") }, navigationIcon = {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
         }, actions = {
             TextButton({ importFile.launch("*/*") }, enabled = enabled) { Text("导入") }

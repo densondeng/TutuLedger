@@ -19,13 +19,12 @@ import java.util.Locale
 
 private fun banner(skin: Skin, dark: Boolean) = when (skin) {
     Skin.PINE -> if (dark) Color(0xFF1A443F) else Color(0xFFC9E9DB)
-    Skin.ORBIT -> if (dark) Color(0xFF352B68) else Color(0xFF292352)
     Skin.PUPPIES, Skin.SPONGE -> error("插画皮肤使用独立背景")
     Skin.TICKET -> if (dark) Color(0xFFEDB751) else Color(0xFFFFD066)
 }
 
 @Composable
-fun SkinArt(skin: Skin, modifier: Modifier, bars: List<Long> = emptyList()) {
+fun SkinArt(skin: Skin, modifier: Modifier) {
     val dark = LocalDark.current
     skin.illustration?.let { art ->
         Image(painterResource(if (dark) art.nightBanner else art.banner), null, modifier,
@@ -68,15 +67,6 @@ fun SkinArt(skin: Skin, modifier: Modifier, bars: List<Long> = emptyList()) {
                     }
                 }
             }
-            Skin.ORBIT -> {
-                val top = (bars.maxOrNull() ?: 1).coerceAtLeast(1)
-                val step = w / bars.size.coerceAtLeast(1)
-                bars.forEachIndexed { i, value ->
-                    val height = (h * .9f * value / top).coerceAtLeast(2.dp.toPx())
-                    drawRoundRect(if (i == bars.lastIndex) Color(0xFFD1F89A) else Color(0xFF9081ED),
-                        Offset(i * step + step * .1f, h - height), Size(step * .8f, height), CornerRadius(4.dp.toPx()))
-                }
-            }
             Skin.TICKET -> {
                 val side = minOf(w * .25f, h * .52f)
                 val left = w - side * 1.18f
@@ -101,7 +91,7 @@ fun SkinArt(skin: Skin, modifier: Modifier, bars: List<Long> = emptyList()) {
 }
 
 @Composable
-fun LedgerBanner(label: String, expense: Double, income: Double, count: Int, bars: List<Long>) {
+fun LedgerBanner(label: String, expense: Double, income: Double, count: Int) {
     val style = LocalHomeStyle.current
     if (style.layout != BannerLayout.SKIN) {
         DesignedBanner(label, expense, income, count)
@@ -115,7 +105,6 @@ fun LedgerBanner(label: String, expense: Double, income: Double, count: Int, bar
             return
         }
         Skin.PINE -> if (dark) Color(0xFFE0F6ED) else Color(0xFF143832)
-        Skin.ORBIT -> Color(0xFFF5F4FF)
         Skin.TICKET -> Color(0xFF392915)
     }
     val font = if (skin == Skin.TICKET && style.font == AmountFont.SYSTEM) FontFamily.Monospace else amountFont(style)
@@ -124,16 +113,12 @@ fun LedgerBanner(label: String, expense: Double, income: Double, count: Int, bar
         shadowElevation = style.shadow.dp,
         color = banner(skin, dark), contentColor = ink) {
         Box {
-            if (skin != Skin.ORBIT) SkinArt(skin, Modifier.matchParentSize())
+            SkinArt(skin, Modifier.matchParentSize())
             Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("$label · $count 笔", style = MaterialTheme.typography.labelLarge)
                 Text(amount(expense), fontWeight = FontWeight.Bold, fontFamily = font,
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.fillMaxWidth(if (skin == Skin.TICKET) .73f else 1f))
-                if (skin == Skin.ORBIT) {
-                    SkinArt(skin, Modifier.fillMaxWidth().height(54.dp), bars)
-                    Text("今年各月支出 · 1 月至 ${bars.size} 月", style = MaterialTheme.typography.labelSmall)
-                }
                 if (skin == Skin.TICKET) HorizontalDivider(color = ink.copy(alpha = .32f))
                 Row(Modifier.fillMaxWidth(if (skin == Skin.PINE) .78f else 1f)) {
                     listOf("收入" to income, "结余" to income - expense).forEach { (title, value) ->

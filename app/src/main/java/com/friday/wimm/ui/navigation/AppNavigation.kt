@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -149,6 +150,7 @@ private fun MainContent() {
     val showNavBar = currentSubPage == null && !settingsDetail
 
     Scaffold(
+        containerColor = Color.Transparent,
         bottomBar = {
             if (showNavBar) {
                 NavigationBar {

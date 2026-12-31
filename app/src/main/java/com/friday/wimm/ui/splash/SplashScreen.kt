@@ -2,7 +2,6 @@ package com.friday.wimm.ui.splash
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.friday.wimm.R
+import com.friday.wimm.ui.theme.ThemePage
 import kotlinx.coroutines.delay
 
 @Composable
@@ -76,10 +76,10 @@ fun SplashScreen(onFinish: () -> Unit) {
                     while (true) awaitPointerEvent().changes.forEach { it.consume() }
                 }
             }
-            .alpha(exitAlpha)
-            .background(MaterialTheme.colorScheme.background),
+            .alpha(exitAlpha),
         contentAlignment = Alignment.Center
     ) {
+        ThemePage {}
         // Logo 居中偏上
         Image(
             painter = painterResource(id = R.drawable.start_wally),
