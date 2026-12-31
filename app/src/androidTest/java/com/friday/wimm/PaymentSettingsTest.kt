@@ -34,10 +34,10 @@ class PaymentSettingsTest {
     }
 
     @Test @SdkSuppress(minSdkVersion = 34)
-    fun automaticAndManualScreenshotsAreSeparateOptIns() {
+    fun automaticScreenshotIsDefaultAndTextAndManualAreIndependent() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = app.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
-        val keys = listOf(ReceiptImport.AUTO_CAPTURE, ReceiptImport.ENABLE_CAPTURE)
+        val keys = listOf(ReceiptImport.AUTO_CAPTURE, ReceiptImport.READ_PAGE_TEXT, ReceiptImport.ENABLE_CAPTURE)
         val original = prefs.all.filterKeys { it in keys }
         try {
             prefs.edit().apply { keys.forEach { remove(it) } }.apply()
@@ -45,16 +45,18 @@ class PaymentSettingsTest {
             val switches = compose.onAllNodes(isToggleable())
             compose.onNodeWithText("通知监听").assertDoesNotExist()
             compose.onNodeWithText("脱敏通知诊断").assertDoesNotExist()
-            switches.assertCountEquals(2)
-            keys.indices.forEach { switches[it].assertIsOff() }
-            switches[0].performScrollTo().performClick()
-            assertTrue(prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, false))
-            assertFalse(prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false))
+            switches.assertCountEquals(3)
+            switches[0].assertIsOn()
+            switches[1].assertIsOff()
+            switches[2].assertIsOff()
             switches[1].performScrollTo().performClick()
-            assertTrue(prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false))
+            assertTrue(prefs.getBoolean(ReceiptImport.READ_PAGE_TEXT, false))
             switches[0].performScrollTo().performClick()
-            assertFalse(prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, false))
+            assertFalse(prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, true))
+            switches[2].performScrollTo().performClick()
             assertTrue(prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false))
+            switches[0].assertIsOff()
+            switches[1].assertIsOn()
         } finally {
             prefs.edit().apply {
                 keys.forEach { remove(it) }

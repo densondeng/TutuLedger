@@ -13,7 +13,7 @@ internal object PaymentPageRules {
     private val spaces = Regex("""\s+""")
     private val recommendations = Regex("更多推荐|广告|最高可|进入小游戏")
     private val stationPair = Regex("""[\u4e00-\u9fff]+站\s*[-—至]\s*[\u4e00-\u9fff]+""")
-    private val compactResult = Regex("""(?:^|[|\n])\s*0?支付成功\s*[|\n]\s*[|｜]?\s*([^|\n]+?)\s*[|\n]\s*(?:[¥￥]\s*[|\n]?\s*)?(\d{1,9}\.\d{2})\s*[|\n]\s*完成\s*$""")
+    private val compactResult = Regex("""(?:^|[|\n])\s*[0✓✔√]?\s*支付成功\s*[|\n]\s*[|｜]?\s*([^|\n]+?)\s*[|\n]\s*(?:[¥￥]\s*[|\n]?\s*)?(\d{1,9}\.\d{2})\s*[|\n]\s*(?:摇一摇\s*[,，]?\s*(?:[|\n]\s*)?有优惠\s*[|\n]\s*)?(?:完成|返回商家)\s*$""")
 
     // 出站回执下方常有带金额的游戏广告。缺失票价时不能回退到整页搜索。
     fun exitPayment(text: String, channel: String, origin: String, time: Long, key: String?): Transaction? {
@@ -36,7 +36,7 @@ internal object PaymentPageRules {
             transactionNo = key, dataSource = origin)
     }
 
-    // 微信简版结果页只有一行店名，必须紧邻成功标记、金额和完成按钮。图标可能被读成 0 或竖线。
+    // 微信简版结果页只有一行店名，只允许成功标记和金额之间的店名，金额后允许已知优惠文案和返回按钮。图标可能被读成 0 或竖线。
     fun compactPayment(text: String): Pair<String, Double>? {
         if (!liveResult(text)) return null
         val match = compactResult.find(text) ?: return null
@@ -59,7 +59,7 @@ internal object PaymentPageRules {
     fun allowsCapture(text: String, fields: PaymentPageFields): Boolean =
         fields.complete && liveResult(text)
 
-    private fun validName(value: String) = value.length in 2..60 && value.any(Char::isLetter) &&
+    fun validName(value: String) = value.length in 2..60 && value.any(Char::isLetter) &&
         !nonMerchant.containsMatchIn(value) && !completed.containsMatchIn(value)
 
     private fun matchesPrice(value: String, amount: Double): Boolean =

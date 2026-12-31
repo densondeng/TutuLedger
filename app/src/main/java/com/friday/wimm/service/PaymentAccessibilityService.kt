@@ -47,7 +47,9 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
     private var capturing = false
-    private var autoCaptureKey = ""
+    private var ocrPage = ""
+    private val readPageText get() = prefs.getBoolean(ReceiptImport.READ_PAGE_TEXT, !ReceiptImport.supportsCapture)
+    private val autoCapture get() = ReceiptImport.supportsCapture && prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, true)
     private var recordedPage: Pair<String, Transaction>? = null
     private val prefs by lazy { getSharedPreferences("wimm_prefs", MODE_PRIVATE) }
     private var manualRetry: Runnable? = null
@@ -80,7 +82,6 @@ class PaymentAccessibilityService : AccessibilityService() {
     private val scans = PaymentScanSchedule()
     private val lastSkipped = mutableMapOf<String, Long>()
     private var lastSnapshot: Int? = null
-    private var captureAllowed = false
     private var delayed: Runnable? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -90,6 +91,10 @@ class PaymentAccessibilityService : AccessibilityService() {
             WECHAT_PACKAGE -> "wechat"
             ALIPAY_PACKAGE -> "alipay"
             else -> return
+        }
+        if (event.isPassword) {
+            stopPage()
+            return
         }
         val now = android.os.SystemClock.elapsedRealtime()
         val state = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -102,7 +107,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 window = identity
                 pageKey = ""
                 lastSnapshot = null
-                captureAllowed = false
+                ocrPage = ""
                 delayed?.let { handler.removeCallbacks(it) }
                 delayed = null
             }
@@ -119,11 +124,22 @@ class PaymentAccessibilityService : AccessibilityService() {
             }
             if (pageKey.isEmpty()) {
                 pageKey = "page_" + java.util.UUID.randomUUID()
-                PaymentDiagnostics.event(this, channel, "支付窗口=$simple 路径=" + if (direct) "结果页" else "待验证完成标记")
+                val useImage = autoCapture && PaymentCapture.eligible(channel, simple)
+                val route = when {
+                    useImage -> "自动截图"
+                    readPageText -> "读取页面文字"
+                    else -> "未开启文字读取或不支持自动截图"
+                }
+                val trace = PaymentDiagnostics.event(this, channel, "支付窗口=$simple 路径=$route")
+                if (useImage && Build.VERSION.SDK_INT >= 34) {
+                    ocrPage = pageKey
+                    scheduleCapture(event.windowId, pkg, channel, pageKey, trace, 1)
+                }
             }
         } else if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
             pageKey.isEmpty() || !window.startsWith("$pkg/${event.windowId}/")) return
 
+        if (ocrPage == pageKey || !readPageText) return
         val id = event.windowId
         val key = pageKey
         val immediate = scans.shouldRead(key, now)
@@ -145,25 +161,60 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
 
+    @RequiresApi(34)
+    private fun scheduleCapture(id: Int, pkg: String, channel: String, key: String, trace: Long, attempt: Int) {
+        if (key != pageKey || !autoCapture) return
+        val delay = PaymentCapture.delayFor(attempt)
+        if (delay == null) {
+            val reason = "自动截图重试结束，未识别到有效支付"
+            PaymentDiagnostics.event(this, channel, reason, trace)
+            PaymentDiagnostics.report(System.currentTimeMillis(), channel, "accessibility", reason)
+            if (readPageText) {
+                ocrPage = ""
+                inspect(pkg, channel, id)
+            }
+            return
+        }
+        val task = Runnable {
+            delayed = null
+            if (key != pageKey || !autoCapture) return@Runnable
+            val previous = recordedPage?.takeIf { it.first == key }?.second
+            if (previous != null && !previous.merchant.startsWith("未知")) return@Runnable
+            val active = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }
+            if (active == null || active.id != id || capturing || manualRetry != null) {
+                PaymentDiagnostics.event(this, channel, "OCR 第${attempt}次 窗口未就绪或正在识别", trace)
+                // 新窗口可能尚未获得焦点。只等待原编号，绝不改截其他窗口。
+                if (previous == null) scheduleCapture(id, pkg, channel, key, trace, attempt + 1)
+                return@Runnable
+            }
+            captureReceipt(id, pkg, channel, key, trace, previous, manual = false, attempt = attempt)
+        }
+        delayed = task
+        PaymentDiagnostics.event(this, channel, "OCR 第${attempt}次 等待=${delay}ms", trace)
+        handler.postDelayed(task, delay)
+    }
+
     private fun inspect(pkg: String, channel: String, windowId: Int) {
         val started = android.os.SystemClock.elapsedRealtime()
+        if (!readPageText) return
         val node = rootInActiveWindow
         if (node == null || node.windowId != windowId || node.packageName?.toString() != pkg) {
-            captureAllowed = false
-            PaymentDiagnostics.event(this, channel, "支付页面不可读或已切换")
+            val reason = when {
+                node == null -> "支付窗口暂无可读内容"
+                node.windowId != windowId -> "支付窗口编号已变化"
+                else -> "前台应用已切换"
+            }
+            PaymentDiagnostics.event(this, channel, reason)
             if (lastSnapshot == null) PaymentDiagnostics.report(System.currentTimeMillis(), channel, "accessibility", "支付页面不可读或已切换")
             return
         }
         val fields = collectFields(node)
         val text = fields.text
-        val autoCapture = prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, false)
         val captureSafe = PaymentPageRules.allowsCapture(text, fields)
-        val sameSafety = captureAllowed == captureSafe
-        captureAllowed = captureSafe
-        if (sameSafety && text.isNotEmpty() && lastSnapshot == text.hashCode()) return
+        if (text.isNotEmpty() && lastSnapshot == text.hashCode()) return
         val windowName = window.substringAfterLast('/')
         val event = PaymentDiagnostics.event(this, channel, "支付页面 触发=自动 窗口=$windowName " +
-            fields.summary() + " 自动补全OCR=$autoCapture 读取耗时=${android.os.SystemClock.elapsedRealtime() - started}ms")
+            fields.summary() + " 读取页面文字=true 读取耗时=${android.os.SystemClock.elapsedRealtime() - started}ms")
         if (text.isEmpty()) {
             val reason = fields.emptyReason()
             PaymentDiagnostics.event(this, channel, "跳过：$reason，OCR 未触发", event)
@@ -185,26 +236,11 @@ class PaymentAccessibilityService : AccessibilityService() {
             return
         }
         scope.launch {
-            val saved = processPaymentPage(channel, text, time, key, event) ?: return@launch
+            val saved = processPaymentPage(channel, time, key, event) {
+                PaymentRules.parse(text, channel, "accessibility", time, key)
+            } ?: return@launch
             withContext(Dispatchers.Main.immediate) {
-                if (key != pageKey) {
-                    PaymentDiagnostics.event(this@PaymentAccessibilityService, channel, "OCR 跳过：页面已切换", event)
-                    return@withContext
-                }
-                recordedPage = key to saved
-                val reason = when {
-                    !saved.merchant.startsWith("未知") -> "已有商户"
-                    !autoCapture -> "自动补全关闭"
-                    !captureSafe || pageKey.isEmpty() -> "非确认的支付结果页或包含敏感控件"
-                    Build.VERSION.SDK_INT < 34 -> "系统不支持单窗口截图"
-                    capturing || autoCaptureKey == key -> "正在识别或本页已请求"
-                    else -> null
-                }
-                if (reason != null) PaymentDiagnostics.event(this@PaymentAccessibilityService, channel, "OCR 跳过：$reason", event)
-                else if (Build.VERSION.SDK_INT >= 34) {
-                    autoCaptureKey = key
-                    captureReceipt(windowId, pkg, channel, key, event, saved, manual = false)
-                }
+                if (key == pageKey) recordedPage = key to saved
             }
         }
     }
@@ -254,7 +290,10 @@ class PaymentAccessibilityService : AccessibilityService() {
             return
         }
         val node = app?.let { target -> target.root ?: rootInActiveWindow?.takeIf { it.windowId == target.id } }
-        val fields = node?.let(::collectFields) ?: PaymentPageFields()
+        val enabled = prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false)
+        // 未授权侧边截图时，点击仍可单次读取文字。已授权时默认直接截图。
+        val useText = readPageText || !enabled || !ReceiptImport.supportsCapture
+        val fields = if (useText && node != null) collectFields(node) else PaymentPageFields()
         val text = fields.text
         val pkg = node?.packageName?.toString()
         val channel = when (pkg) {
@@ -262,10 +301,9 @@ class PaymentAccessibilityService : AccessibilityService() {
             ALIPAY_PACKAGE -> "alipay"
             else -> null
         }
-        val enabled = prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false)
         PaymentDiagnostics.event(this, "侧边按钮", "第${attempt}次 前台应用=${app != null} " +
             "可读=${node != null} ${fields.summary()} 侧边截图=$enabled 读取耗时=${android.os.SystemClock.elapsedRealtime() - started}ms", trace)
-        val delay = fields.retryDelay(attempt)
+        val delay = if (useText) fields.retryDelay(attempt) else null
         if (delay != null) {
             val id = app?.id ?: targetId
             val task = Runnable {
@@ -282,6 +320,12 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         val now = System.currentTimeMillis()
         val previous = recordedPage?.takeIf { it.first == pageKey && window.startsWith("$pkg/${app.id}/") }?.second
+        if (!useText && previous != null && Build.VERSION.SDK_INT >= 34) {
+            if (previous.merchant.startsWith("未知")) {
+                captureReceipt(app.id, pkg, channel, pageKey, trace, previous, manual = true)
+            } else Toast.makeText(this, "本页已记账，无需重复导入", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (previous != null && channel != null && PaymentPageRules.allowsCapture(text, fields)) {
             val current = PaymentRules.parse(text, channel, "accessibility", now, pageKey).bill
             if (current != null && previous.amount == current.amount && PaymentRules.compatible(previous, current)) {
@@ -314,33 +358,48 @@ class PaymentAccessibilityService : AccessibilityService() {
             return
         }
         if (Build.VERSION.SDK_INT >= 34) {
+            if (ocrPage == pageKey && window.startsWith("$pkg/${app.id}/")) {
+                delayed?.let { handler.removeCallbacks(it) }
+                delayed = null
+            }
             captureReceipt(app.id, pkg, channel, pageKey, trace, null, manual = true, draft = draft)
         }
     }
 
     @RequiresApi(34)
     private fun captureReceipt(id: Int, pkg: String?, channel: String?, key: String, trace: Long,
-        original: Transaction?, manual: Boolean, draft: Transaction? = null) {
+        original: Transaction?, manual: Boolean, draft: Transaction? = null, attempt: Int = 1) {
         val setting = if (manual) ReceiptImport.ENABLE_CAPTURE else ReceiptImport.AUTO_CAPTURE
         fun currentWindow(): Boolean {
-            if (!prefs.getBoolean(setting, false)) return false
-            if (original != null && (!captureAllowed || key != pageKey)) return false
+            if (!prefs.getBoolean(setting, !manual)) return false
+            if ((!manual || original != null) && key != pageKey) return false
+            if (windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return false
+            val input = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (input?.windowId == id && (input.isPassword || input.isEditable)) return false
             if (manual) {
                 val app = currentApp() ?: return false
                 if (app.id != id) return false
                 val root = app.root ?: rootInActiveWindow?.takeIf { it.windowId == id }
                 return pkg == null || root?.packageName?.toString() == pkg
             }
-            val active = rootInActiveWindow
-            return active?.windowId == id && active.packageName?.toString() == pkg
+            // 由支付事件绑定包名和窗口编号。即使微信未提供可读节点也能截取该前台窗口。
+            return window.startsWith("$pkg/$id/") && windows.any {
+                it.id == id && it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused
+            }
         }
-        fun failure(reason: String) {
+        fun retry() {
+            if (!manual && original == null && pkg != null && channel != null) scheduleCapture(id, pkg, channel, key, trace, attempt + 1)
+        }
+        fun failure(reason: String, retryable: Boolean = false) {
             capturing = false
             if (draft != null && currentWindow()) {
                 PaymentDiagnostics.event(this, "侧边按钮", "$reason，使用已读取的文字", trace)
                 ReceiptImport.preview(this, draft, trace)
             } else if (manual) ReceiptImport.failure(this, channel, trace, reason)
-            else PaymentDiagnostics.event(this, channel ?: "页面", "OCR $reason，保留原记录", trace)
+            else {
+                PaymentDiagnostics.event(this, channel ?: "页面", "OCR $reason", trace)
+                if (retryable) retry()
+            }
         }
         if (!currentWindow()) {
             failure("页面或设置已变化，已放弃截图")
@@ -348,7 +407,11 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         capturing = true
         val trigger = if (manual) "手动" else "自动"
-        val purpose = if (original == null) "核对账单" else "金额已识别，缺少商户"
+        val purpose = when {
+            original != null -> "金额已识别，缺少商户"
+            !manual -> "自动记账 第${attempt}次"
+            else -> "核对账单"
+        }
         PaymentDiagnostics.event(this, channel ?: "侧边按钮", "OCR ${trigger}请求账单窗口截图 原因=$purpose", trace)
         if (manual) Toast.makeText(this, "正在识别当前账单…", Toast.LENGTH_SHORT).show()
         val callback = object : TakeScreenshotCallback {
@@ -376,13 +439,46 @@ class PaymentAccessibilityService : AccessibilityService() {
                         }
                         val bitmap = copy
                         if (bitmap == null || !currentWindow()) {
-                            failure(if (bitmap == null) "窗口截图无法读取" else "页面或设置已变化，已放弃截图")
+                            failure(if (bitmap == null) "窗口截图无法读取" else "页面或设置已变化，已放弃截图", bitmap == null)
                             return@launch
                         }
                         PaymentDiagnostics.event(this@PaymentAccessibilityService, "性能",
                             "截图复制耗时=${android.os.SystemClock.elapsedRealtime() - started}ms", trace)
+                        if (!manual && original == null) {
+                            val source = requireNotNull(channel)
+                            val now = System.currentTimeMillis()
+                            val start = android.os.SystemClock.elapsedRealtime()
+                            val result = withContext(Dispatchers.Default) {
+                                PaymentCapture.parse(ReceiptImport.readLines(bitmap), source, now, key)
+                            }
+                            val elapsed = android.os.SystemClock.elapsedRealtime() - start
+                            PaymentDiagnostics.event(this@PaymentAccessibilityService, source,
+                                "OCR 自动记账 第${attempt}次 耗时=${elapsed}ms ${result.reason}", trace)
+                            if (!currentWindow()) {
+                                failure("识别期间窗口或设置变化，放弃结果")
+                                return@launch
+                            }
+                            val bill = result.bill
+                            if (bill == null) {
+                                if (result.retry) retry()
+                                else PaymentDiagnostics.report(now, source, "accessibility", result.reason)
+                                return@launch
+                            }
+                            val saved = withContext(Dispatchers.IO) {
+                                processPaymentPage(source, now, key, trace) {
+                                    PaymentRules.Decision("OCR 已确认支付成功和金额 商户=${!bill.merchant.startsWith("未知")}", bill)
+                                }
+                            }
+                            if (saved != null && pageKey == key) {
+                                recordedPage = key to saved
+                                // 已入账时只允许再补一次商户，计入同一窗口的截图次数。
+                                if (saved.merchant.startsWith("未知") && PaymentCapture.delayFor(attempt + 1) != null) retry()
+                            }
+                            return@launch
+                        }
                         copy = null // 后续由 recognize 在识别结束时释放。
-                        val filled = ReceiptImport.recognize(this@PaymentAccessibilityService, bitmap, channel, trace, original, setting, draft)
+                        val filled = ReceiptImport.recognize(this@PaymentAccessibilityService, bitmap, channel, trace,
+                            original, setting, draft, ::currentWindow)
                         if (filled != null && recordedPage?.first == key) recordedPage = key to filled
                         if (manual && original != null) {
                             val message = if (filled != null) "已补全本笔商户" else "本页已记账，未能补全商户"
@@ -391,7 +487,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        failure("窗口截图处理失败")
+                        failure("窗口截图处理失败", retryable = true)
                     } finally {
                         copy?.recycle()
                         capturing = false
@@ -408,7 +504,8 @@ class PaymentAccessibilityService : AccessibilityService() {
                     else -> "截图失败，请尝试从账单管理选择图片"
                 }
                 PaymentDiagnostics.event(this@PaymentAccessibilityService, channel ?: "侧边按钮", "截图失败 代码=$errorCode", trace)
-                failure(message)
+                failure(message, errorCode == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT ||
+                    errorCode == ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR)
             }
         }
         try {
@@ -418,14 +515,25 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun stopPage() {
+        pageKey = ""
+        window = ""
+        ocrPage = ""
+        recordedPage = null
+        manualRetry?.let { handler.removeCallbacks(it) }
+        manualRetry = null
+        delayed?.let { handler.removeCallbacks(it) }
+        delayed = null
+    }
+
     override fun onInterrupt() {
+        stopPage()
         PaymentDiagnostics.event(this, "页面", "服务中断")
     }
 
     override fun onDestroy() {
+        stopPage()
         scope.cancel()
-        manualRetry?.let { handler.removeCallbacks(it) }
-        delayed?.let { handler.removeCallbacks(it) }
         registeredController?.unregisterAccessibilityButtonCallback(buttonCallback)
         registeredController = null
         PaymentDiagnostics.buttonAvailable.value = false

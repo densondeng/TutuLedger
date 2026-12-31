@@ -22,6 +22,9 @@ import kotlinx.coroutines.withContext
 internal object ReceiptImport {
     const val ENABLE_CAPTURE = "receipt_capture"
     const val AUTO_CAPTURE = "auto_merchant_capture"
+    const val READ_PAGE_TEXT = "read_payment_page_text"
+    val supportsCapture get() = android.os.Build.VERSION.SDK_INT >= 34
+
     private const val MAX_PENDING = 5
     data class Review(val bill: Transaction, val trace: Long, val scannedAt: Long = System.currentTimeMillis())
     val pending = PendingReviews()
@@ -92,20 +95,25 @@ internal object ReceiptImport {
     }
 
     internal fun readImage(bitmap: Bitmap, channel: String?, now: Long, liveOnly: Boolean = false): Transaction? {
+        return ReceiptParser.imageDraft(readLines(bitmap), channel, now, liveOnly)
+    }
+
+    fun readLines(bitmap: Bitmap): List<ReceiptParser.Line> {
         val client = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
         try {
             val text = Tasks.await(client.process(InputImage.fromBitmap(bitmap, 0)))
             val lines = text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
-                line.boundingBox?.let { box -> ReceiptParser.Line(line.text, box.left, box.centerY(), box.height()) }
+                line.boundingBox?.let { box -> ReceiptParser.Line(line.text, box.left, box.centerY(), box.height(), box.right) }
             }
-            return ReceiptParser.imageDraft(lines, channel, now, liveOnly)
+            return ReceiptParser.correctImageLines(lines)
         } finally {
             client.close()
         }
     }
 
     suspend fun recognize(context: Context, bitmap: Bitmap, channel: String?, trace: Long,
-        original: Transaction? = null, captureSetting: String? = null, draft: Transaction? = null): Transaction? {
+        original: Transaction? = null, captureSetting: String? = null, draft: Transaction? = null,
+        currentWindow: (() -> Boolean)? = null): Transaction? {
         val started = android.os.SystemClock.elapsedRealtime()
         val mode = if (original != null) "补全商户" else "导入核对"
         PaymentDiagnostics.event(context, "账单识别", "OCR 开始 用途=$mode", trace)
@@ -123,9 +131,9 @@ internal object ReceiptImport {
         } finally {
             bitmap.recycle()
         }
-        if (captureSetting != null && !context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
-                .getBoolean(captureSetting, false)) {
-            PaymentDiagnostics.event(context, "账单识别", "OCR 已关闭，放弃结果", trace)
+        if (currentWindow?.invoke() == false || captureSetting != null && !context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+                .getBoolean(captureSetting, captureSetting == AUTO_CAPTURE)) {
+            PaymentDiagnostics.event(context, "账单识别", "OCR 窗口或设置已变化，放弃结果", trace)
             return null
         }
         PaymentDiagnostics.event(context, "账单识别",

@@ -67,7 +67,8 @@ object PaymentDiagnostics {
         event(context, "系统", "导出时状态 页面授权=$accessible 页面服务=${observing.value} 侧边按钮=${buttonAvailable.value}" +
             " 省电=${power.isPowerSaveMode} 电池优化豁免=${power.isIgnoringBatteryOptimizations(context.packageName)}")
         val prefs = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
-        event(context, "系统", "导出时设置 自动补全OCR=" + prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, false) +
+        event(context, "系统", "导出时设置 自动截图OCR=" + (ReceiptImport.supportsCapture && prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, true)) +
+            " 读取页面文字=" + prefs.getBoolean(ReceiptImport.READ_PAGE_TEXT, !ReceiptImport.supportsCapture) +
             " 侧边截图=" + prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false))
         val snapshot = writer.submit<String> {
             listOf("payment.previous", "payment.log").joinToString("") {
@@ -95,12 +96,12 @@ object PaymentDiagnostics {
     }
 }
 
-internal suspend fun Context.processPaymentPage(channel: String, text: String, time: Long,
-    key: String, trace: Long): com.friday.wimm.data.model.Transaction? {
+internal suspend fun Context.processPaymentPage(channel: String, time: Long,
+    key: String, trace: Long, recognize: () -> PaymentRules.Decision): com.friday.wimm.data.model.Transaction? {
     val origin = "accessibility"
     var stage = "识别"
     try {
-        val decision = PaymentRules.parse(text, channel, origin, time, key)
+        val decision = recognize()
         PaymentDiagnostics.event(this, channel, decision.reason, trace)
         val bill = decision.bill
         if (bill == null) {

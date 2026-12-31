@@ -35,7 +35,9 @@ fun AutoRecordScreen(
 
     val prefs = remember { context.getSharedPreferences("wimm_prefs", android.content.Context.MODE_PRIVATE) }
     var captureEnabled by remember { mutableStateOf(prefs.getBoolean(ReceiptImport.ENABLE_CAPTURE, false)) }
-    var autoCapture by remember { mutableStateOf(prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, false)) }
+    val supportsCapture = ReceiptImport.supportsCapture
+    var autoCapture by remember { mutableStateOf(supportsCapture && prefs.getBoolean(ReceiptImport.AUTO_CAPTURE, true)) }
+    var readPageText by remember { mutableStateOf(prefs.getBoolean(ReceiptImport.READ_PAGE_TEXT, !supportsCapture)) }
     val observing by PaymentDiagnostics.observing.collectAsState()
     val buttonAvailable by PaymentDiagnostics.buttonAvailable.collectAsState()
     val recent by PaymentDiagnostics.recent.collectAsState()
@@ -131,26 +133,43 @@ fun AutoRecordScreen(
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("自动截图补全商户", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = autoCapture, enabled = android.os.Build.VERSION.SDK_INT >= 34, onCheckedChange = {
+                        Text("自动截图记账", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = autoCapture, enabled = supportsCapture, onCheckedChange = {
                             autoCapture = it
                             prefs.edit().putBoolean(ReceiptImport.AUTO_CAPTURE, it).apply()
                         })
                     }
-                    Text("默认关闭。开启后，微信或支付宝支付成功页已读到金额但缺少商户时，自动截取当前应用窗口一次。在本机识别后释放图片，只补全该笔交易的商户。需要 Android 14 或更高版本。",
+                    Text("Android 14 及以上默认开启。检测到支持的微信或支付宝支付窗口后，仅截取该窗口，在本机识别并释放图片。最多尝试 5 次，确认支付成功和金额后记账。商户缺失时可用剩余次数补一次。",
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("自动读取页面文字", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = readPageText, onCheckedChange = {
+                            readPageText = it
+                            prefs.edit().putBoolean(ReceiptImport.READ_PAGE_TEXT, it).apply()
+                        })
+                    }
+                    Text(if (supportsCapture) "默认关闭。开启后，在不支持自动截图的支付窗口或截图重试用尽时，尝试读取页面提供的文字。"
+                        else "此系统不支持单窗口截图，默认使用页面文字识别。",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (!autoCapture && !readPageText) {
+                        Text("两种自动识别方式均已关闭，付款后不会自动记账。")
+                    }
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("侧边按钮截图识别", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = captureEnabled, enabled = android.os.Build.VERSION.SDK_INT >= 34, onCheckedChange = {
+                        Switch(checked = captureEnabled, enabled = supportsCapture, onCheckedChange = {
                             captureEnabled = it
                             prefs.edit().putBoolean(ReceiptImport.ENABLE_CAPTURE, it).apply()
                         })
                     }
-                    Text("点侧边按钮会先读当前应用的可见文字。开启后，文字不足时会截取当前应用窗口，在本机识别并释放图片。也可以在相册打开单张账单后点击。请勿在聊天或密码页使用。已记账的支付页优先补全原记录。",
+                    Text("此开关独立控制手动截图，默认关闭。关闭时点击只读当前应用的可见文字。开启后默认直接截取当前应用窗口，若同时开启文字读取则先读文字。图片仅在本机识别，用后释放。请勿在聊天或密码页使用。",
                         style = MaterialTheme.typography.bodySmall)
                     if (android.os.Build.VERSION.SDK_INT < 34) {
                         Text("此系统不支持指定窗口截图。可从「设置 → 账单管理」选择已有图片。")

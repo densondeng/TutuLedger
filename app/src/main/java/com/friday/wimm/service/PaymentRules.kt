@@ -9,6 +9,7 @@ import java.time.ZoneId
 
 object PaymentRules {
     private val failed = Regex("支付失败|付款失败|交易关闭|已取消|待支付|待付款|支付中|待确认|退款中")
+    private val offerButton = Regex("""(?:^|\|)\s*领取优惠\s*(?=\||$)""")
     private val promotion = Regex("领取优惠|限时抢|立减券|广告")
     private val receipt = Regex("(?:对方|收款方)已(?:经)?(?:确认)?收款|已收款[，, ]*你(?:的|发起的)转账|已收取你(?:的|发起的)转账|已领取你(?:的|发起的)转账|你(?:的|发起的)转账.*已(?:经)?由对方收款|对方已收钱|已被对方领取|对方已接收|你(?:的|发起的)转账.*已(?:被|收款)|已领取你(?:的|发出)的?红包")
     private val income = Regex("你已收到转账|你已收款|到账成功|收款到账|已到账|收款成功|成功收款|已收钱|已收款|向你付款|退款成功|已存入零钱|收到转账|转账到账|红包已领取")
@@ -67,7 +68,7 @@ object PaymentRules {
 
     data class Decision(val reason: String, val bill: Transaction? = null, val hint: String = reason)
 
-    fun parse(text: String, channel: String, origin: String, time: Long, key: String?): Decision {
+    fun parse(text: String, channel: String, origin: String, time: Long, key: String?, imageAmount: Double? = null): Decision {
         if (text.isBlank()) return Decision("内容为空或被隐藏")
         if (text.contains("条新消息") || text.contains("消息内容已隐藏")) return Decision("消息被折叠或内容隐藏")
         if (origin == "accessibility") {
@@ -80,7 +81,9 @@ object PaymentRules {
                 ?: return Decision("未识别到明确的出站票价")
             return Decision("金额命中-出站支付成功 方向=expense", bill)
         }
-        if (promotion.containsMatchIn(text)) return Decision("未完成交易或营销信息")
+        // 已定位到支付主金额时，单独的领取按钮不应否定整张回执。
+        val promotionText = if (imageAmount != null) text.replace(offerButton, "|") else text
+        if (promotion.containsMatchIn(promotionText)) return Decision("未完成交易或营销信息")
         val outgoing = expense.find(text)
         val incoming = income.find(text)
         val confirmation = receipt.containsMatchIn(text)
@@ -114,6 +117,11 @@ object PaymentRules {
         var amount = 0.0
         var rule = "未检测到金额"
         for ((label, pattern) in listOf("明确金额" to labelled, "实付" to actual, "分行币种" to splitPrice, "货币符号" to currency, "元" to yuan)) {
+            if (pattern !== labelled && imageAmount != null) {
+                amount = imageAmount
+                rule = "金额命中-支付页主金额"
+                break
+            }
             val values = pattern.findAll(text).map {
                 (it.groupValues[1].replace(",", "") + "." + it.groupValues[2].ifEmpty { "0" }).toDouble()
             }.filter { it.isFinite() && it > 0 }.distinct().take(2).toList()

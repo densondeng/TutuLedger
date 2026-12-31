@@ -10,10 +10,30 @@ internal object ReceiptParser {
     private val recipient = Regex("""^(?:商[户戶]全称|商家名称|商[户戶]名称|收款方|收款人|交易对方|付款方|付款给|商家|商[户戶])(?:[：: ]+(.+))?$""")
     private val header = Regex("小程序|商户单号|账单服务|收单机构|全部账单|账单详情|交易详情|支付成功|支付方式|付款方式|微信支付|支付宝|交易成功|当前状态|收款成功|交易单号|支付时间|付款时间|^返回$|^完成$")
 
-    data class Line(val text: String, val left: Int, val center: Int, val height: Int)
+    data class Line(val text: String, val left: Int, val center: Int, val height: Int, val right: Int? = null)
+
+    private val expenseWithHanDash = Regex("""一\s*(?=[¥￥]?[0-9,]+[.．][0-9]{2}元?$)""")
+    private val cateringTech = Regex("""餐饮(?:科料|料)技(?=有限公司)""")
+
+    // 仅在支付回执的明确上下文中处理图标和易混字，保留每行的原始坐标。
+    fun correctImageLines(lines: List<Line>): List<Line> {
+        val detail = lines.any { "全部账单" in it.text || "交易详情" in it.text || "账单详情" in it.text }
+        val paid = lines.any { "支付成功" in it.text || "付款成功" in it.text }
+        if (!paid) return lines
+        return lines.map { line ->
+            val text = line.text.trim()
+            val corrected = when {
+                text == "。支付成功" -> "支付成功"
+                detail && (text == "商戶至称" || text == "商户至称") -> "商户全称"
+                detail && text.startsWith("一") -> expenseWithHanDash.replaceFirst(text, "-")
+                else -> cateringTech.replace(text, "餐饮科技")
+            }
+            if (corrected == text) line else line.copy(text = corrected)
+        }
+    }
 
     // 同行的标题和值有几像素高低差，按从左到右的顺序配对。
-    fun readingOrder(lines: List<Line>): List<String> {
+    fun groupRows(lines: List<Line>): List<List<Line>> {
         val rows = mutableListOf<MutableList<Line>>()
         for (line in lines.sortedBy { it.center }) {
             val first = rows.lastOrNull()?.first()
@@ -21,28 +41,38 @@ internal object ReceiptParser {
                 rows.add(mutableListOf(line))
             } else rows.last().add(line)
         }
-        return rows.flatMap { row -> row.sortedBy { it.left }.map { it.text } }
+        return rows.map { row -> row.sortedBy { it.left } }
     }
 
-    fun imageDraft(lines: List<Line>, channel: String?, now: Long, liveOnly: Boolean = false): Transaction? {
+    fun readingOrder(lines: List<Line>): List<String> = groupRows(lines).flatMap { row -> row.map { it.text } }
+
+    fun imageDraft(lines: List<Line>, channel: String?, now: Long, liveOnly: Boolean = false,
+        layout: PaymentLayout = PaymentLayout.analyze(lines)): Transaction? {
+        if (layout.ambiguous) return null
         val rows = readingOrder(lines)
-        val bill = draft(rows, channel, now, fromImage = true) ?: return null
-        val text = rows.joinToString(" | ")
+        val bill = draft(rows, channel, now, fromImage = true, imageAmount = layout.amount) ?: return null
+        val text = normalize(rows).joinToString(" | ")
         val live = PaymentPageRules.liveResult(text)
-        if (liveOnly && (!live || PaymentRules.parse(text, bill.source, "accessibility", now, null).bill == null)) return null
+        if (liveOnly && (!live || PaymentRules.parse(text, bill.source, "accessibility", now, null, layout.amount).bill == null)) return null
         if (!live || "出站成功" in text || bill.type != "expense" || bill.merchant.isNotBlank()) return bill
-        val merchant = PaymentPageRules.merchantFromImage(lines, bill.amount) ?: return bill
+        val merchant = PaymentPageRules.merchantFromImage(lines, bill.amount)
+            ?: layout.merchant?.takeIf { layout.amount == bill.amount } ?: return bill
         return bill.copy(merchant = merchant)
     }
 
-    // 只生成可编辑草稿。没有可靠日期、收支或金额时，留空让用户补齐。
-    fun draft(lines: List<String>, channel: String?, now: Long, fromImage: Boolean = false): Transaction? {
-        if (lines.size > 500 || lines.sumOf { it.length } > 16384) return null
-        val rows = lines.map {
+    fun normalize(lines: List<String>): List<String> {
+        return lines.map {
             it.trim().replace('−', '-').replace('－', '-').replace('–', '-').replace('—', '-').replace('＋', '+').replace('：', ':')
                 .replace('．', '.').replace(Regex("""(?<=[\u4e00-\u9fff\d])\s+(?=[\u4e00-\u9fff])"""), "")
                 .replace(Regex("""\s*([:年月日./-])\s*"""), "$1")
         }.filter { it.isNotEmpty() }
+    }
+
+    // 只生成可编辑草稿。没有可靠日期、收支或金额时，留空让用户补齐。
+    fun draft(lines: List<String>, channel: String?, now: Long, fromImage: Boolean = false,
+        imageAmount: Double? = null): Transaction? {
+        if (lines.size > 500 || lines.sumOf { it.length } > 16384) return null
+        val rows = normalize(lines)
         val text = rows.joinToString(" | ")
             .replace(Regex("""([+-])\s*\|\s*(?=[¥￥]?[\d,]+[.]\d{2})"""), "$1")
         if (!evidence.containsMatchIn(text) || blocked.containsMatchIn(text)) return null
@@ -67,7 +97,7 @@ internal object ReceiptParser {
             "交易方式" in text && ("森林能量" in text || ("回首页" in text && "完成" in text)) -> "alipay"
             else -> channel.orEmpty()
         }
-        val parsed = PaymentRules.parse(text, source, "ocr", now, null).bill
+        val parsed = PaymentRules.parse(text, source, "ocr", now, null, imageAmount).bill
         val price = prices.singleOrNull()
         val direction = when (price?.groupValues?.get(1)) {
             "+" -> "income"
@@ -87,6 +117,7 @@ internal object ReceiptParser {
             val continuation = rows.getOrNull(labelIndex + if (inline.isEmpty()) 2 else 1)
             when {
                 continuation != null && title?.startsWith(name + continuation) == true -> name + continuation
+                fromImage && name.endsWith("公") && title == name + "司" -> title
                 name.endsWith("公") && continuation == "司" -> name + continuation
                 else -> name
             }
