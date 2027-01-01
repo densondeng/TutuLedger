@@ -2,6 +2,8 @@ package com.friday.wimm
 
 import com.friday.wimm.data.model.CategoryRules
 import com.friday.wimm.data.model.defaultKeywords
+import com.friday.wimm.service.PaymentCapture
+import com.friday.wimm.service.PaymentLayout
 import com.friday.wimm.service.PaymentPageRules
 import com.friday.wimm.service.PaymentRules
 import com.friday.wimm.service.ReceiptImport.PendingReviews
@@ -26,13 +28,38 @@ class WechatPaymentTest {
     private fun image(rows: List<String>, live: Boolean = false) = ReceiptParser.imageDraft(
         rows.mapIndexed { i, text -> Line(text, 100, i * 60, 40) }.reversed(), "wechat", now, live)
 
+    @Test fun metroWithoutStationSuffixUsesRouteBeforeRecommendations() {
+        val rows = listOf("19:56 &", "出站成功", "支付成功:¥ 3.00", "兴东-宝安中心", "更多推荐", "搜地点去导航",
+            "天天兑福利", "规划最住路线", "兔费换出行优惠券", "愛還传系列", "皮肤上新", "免費颌取", "36令圖05",
+            "广告,", "42415", "-6000000o", "55", "E本e00090", "带賴子,不洗牌,贏到麻!", "进入小游戏", "雀娱麻将")
+        val lines = rows.mapIndexed { i, text -> Line(text, 100, i * 60, 40) }
+        val layout = PaymentLayout.analyze(lines)
+        val auto = requireNotNull(PaymentCapture.parse(lines, "wechat", now, "page_metro").bill)
+        val draft = requireNotNull(ReceiptParser.imageDraft(lines, null, now))
+        val manual = requireNotNull(image(rows))
+        for (bill in listOf(auto, draft, manual)) {
+            assertEquals(3.0, bill.amount, 0.0)
+            assertEquals("expense", bill.type)
+            assertEquals("兴东-宝安中心", bill.merchant)
+            assertEquals("交通", CategoryRules(keywords = defaultKeywords).categoryFor(bill, emptyMap()))
+            assertEquals("个人分类", CategoryRules().categoryFor(bill.copy(categoryId = 9L), mapOf(9L to "个人分类")))
+        }
+        assertEquals(0L, draft.timestamp)
+        assertEquals(now, auto.timestamp)
+        assertFalse(layout.reason.contains("不属于"))
+        assertEquals("兴东-宝安中心", image(rows.take(3) + listOf("兴东", "—", "宝安中心"))!!.merchant)
+        assertEquals("地铁出站（商户未知）", image(rows.take(3) + listOf("更多推荐", "游戏-商城"))!!.merchant)
+        assertNull(image(listOf("出站成功", "兴东-宝安中心", "更多推荐", "支付成功:¥3.00")))
+        assertNull(image(listOf("出站成功", "支付失败:¥3.00", "兴东-宝安中心")))
+    }
+
     @Test fun exitUsesOnlyPriceNextToSuccess() {
         for (fare in listOf(listOf("支付成功:￥3.00"), listOf("支付成功", "：", "¥", "3.00"), listOf("支付成功：¥3 . 00"))) {
             val rows = listOf("09:30", "出站成功") + fare + ads
             val bill = requireNotNull(image(rows))
             assertEquals(3.0, bill.amount, 0.0)
             assertEquals("expense", bill.type)
-            assertEquals("地铁出站（商户未知）", bill.merchant)
+            assertEquals("甲站-乙站", bill.merchant)
             assertEquals(0L, bill.timestamp)
             val result = PaymentRules.parse(rows.joinToString(" | "), "wechat", "accessibility", now, "page_test")
             assertEquals(3.0, result.bill!!.amount, 0.0)
@@ -41,7 +68,7 @@ class WechatPaymentTest {
         val mixed = image(listOf("出站成功", "支付成功：¥3", ".00", "甲站-乙站", "更多推荐",
             "商户名称", "推荐商家", "交易单号", "ADVERT1234", "支付时间", "昨天 09:30", "促销价¥3.00"))!!
         assertEquals(3.0, mixed.amount, 0.0)
-        assertEquals("地铁出站（商户未知）", mixed.merchant)
+        assertEquals("甲站-乙站", mixed.merchant)
         assertEquals(0L, mixed.timestamp)
         assertNull(mixed.transactionNo)
         for (fare in listOf("支付成功", "支付成功:¥", "支付失败:¥3.00", "支付成功:¥3.001", "支付成功:¥0.00")) {
@@ -50,16 +77,15 @@ class WechatPaymentTest {
         }
     }
 
-    @Test fun iconNoiseAndTransitClassificationDoNotRequireSavingTheRoute() {
+    @Test fun iconNoiseAndTransitClassificationKeepTheRoute() {
         val store = image(listOf("14:12 支", "0支付成功", "|零食示例店", "¥4.90", "完成"))
         assertEquals(image(success), store)
         val trip = requireNotNull(image(listOf("09:30", "S出站成功", "支付成功:¥ 3.00") + ads))
         assertEquals(3.0, trip.amount, 0.0)
         assertEquals("交通", CategoryRules(keywords = defaultKeywords).categoryFor(trip, emptyMap()))
-        assertTrue(trip.merchant.contains("商户未知"))
-        assertFalse(trip.toString().contains("甲站"))
+        assertEquals("甲站-乙站", trip.merchant)
         assertEquals(0L, trip.timestamp)
-        assertEquals("", image(listOf("出站成功", "支付成功:¥3.00", "更多推荐", "地铁商城"))!!.merchant)
+        assertEquals("地铁出站（商户未知）", image(listOf("出站成功", "支付成功:¥3.00", "更多推荐", "地铁商城"))!!.merchant)
     }
 
     @Test fun compactSuccessKeepsTheStoreAndLeavesTimeForReview() {

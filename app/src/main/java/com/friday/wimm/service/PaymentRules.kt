@@ -68,14 +68,16 @@ object PaymentRules {
 
     data class Decision(val reason: String, val bill: Transaction? = null, val hint: String = reason)
 
-    fun parse(text: String, channel: String, origin: String, time: Long, key: String?, imageAmount: Double? = null): Decision {
+    fun parse(input: String, channel: String, origin: String, time: Long, key: String?, imageAmount: Double? = null): Decision {
+        val text = ReceiptContent.text(input)
+        if (ReceiptContent.incomplete(text)) return Decision("金额小数不完整，等待页面更新")
         if (text.isBlank()) return Decision("内容为空或被隐藏")
         if (text.contains("条新消息") || text.contains("消息内容已隐藏")) return Decision("消息被折叠或内容隐藏")
         if (origin == "accessibility") {
             pageTimeRejection(text, time)?.let { return Decision(it) }
             if (PaymentPageRules.excludesPayment(text)) return Decision("历史账单、未完成付款或敏感页面")
         }
-        if (failed.containsMatchIn(text)) return Decision("未完成交易或营销信息")
+        if (failed.containsMatchIn(text) || PaymentPageRules.unconfirmed.containsMatchIn(text)) return Decision("未完成交易或营销信息")
         if ("出站成功" in text) {
             val bill = PaymentPageRules.exitPayment(text, channel, origin, time, key)
                 ?: return Decision("未识别到明确的出站票价")
@@ -100,7 +102,7 @@ object PaymentRules {
             else -> return Decision("未命中支付或收款完成标记")
         }
         val match = merchant.find(text)
-        if (match == null && type == "expense" && (channel == "wechat" || channel.isEmpty()) &&
+        if (imageAmount == null && match == null && type == "expense" && (channel == "wechat" || channel.isEmpty()) &&
             (origin == "ocr" || origin == "accessibility")) {
             val compact = PaymentPageRules.compactPayment(text)
             if (compact != null && compact.second > 0) {
@@ -132,7 +134,7 @@ object PaymentRules {
             }
             break
         }
-        val name = labelledName ?: if (channel == "alipay" && origin == "accessibility" && type == "expense") {
+        val name = labelledName ?: if (imageAmount == null && channel == "alipay" && origin == "accessibility" && type == "expense") {
             PaymentPageRules.merchantFromText(text, amount)
         } else null
         val digits = text.any { it.isDigit() }

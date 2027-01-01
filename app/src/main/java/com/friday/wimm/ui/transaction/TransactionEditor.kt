@@ -194,7 +194,8 @@ internal fun TransactionEditor(tx: Transaction, onDismiss: () -> Unit, onChanged
             val stored = app.categoryRepository.getAllCategories()
             rules = app.categoryRepository.rules()
             categories = stored.map { it.name }
-            if (!categoryEdited) fields[Field.CATEGORY] = stored.find { it.id == tx.categoryId }?.name.orEmpty()
+            if (!categoryEdited) fields[Field.CATEGORY] = stored.find { it.id == tx.categoryId }?.name
+                ?: tx.suggestedCategory?.takeUnless { tx.merchant in rules.merchants }.orEmpty()
         } catch (_: android.database.SQLException) {
             error = "分类加载失败，可手动输入"
         }

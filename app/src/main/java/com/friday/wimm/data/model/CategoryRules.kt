@@ -37,7 +37,8 @@ internal class CategoryRules(
     }
 
     fun categoryFor(row: Transaction, categories: Map<Long, String>) =
-        categoryFor(row.merchant, row.categoryId, categories)
+        categories[row.categoryId] ?: merchants[row.merchant.trim()] ?: row.suggestedCategory
+            ?: keywordCategory(row.merchant.trim()) ?: "未分类"
 
     fun categoryFor(merchant: String, categoryId: Long?, categories: Map<Long, String>): String {
         val name = merchant.trim()

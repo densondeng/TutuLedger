@@ -15,8 +15,39 @@ internal object ReceiptParser {
     private val expenseWithHanDash = Regex("""一\s*(?=[¥￥]?[0-9,]+[.．][0-9]{2}元?$)""")
     private val cateringTech = Regex("""餐饮(?:科料|料)技(?=有限公司)""")
 
-    // 仅在支付回执的明确上下文中处理图标和易混字，保留每行的原始坐标。
-    fun correctImageLines(lines: List<Line>): List<Line> {
+    // 仅在完整的简版回执中纠正标题和相邻文字块，避免把其他页面误判为支付成功。
+    private fun correctCompactRows(lines: List<Line>): List<Line> {
+        if (lines.size !in 4..500 || lines.sumOf { it.text.length } > 16384) return lines
+        val groups = groupRows(lines)
+        if (groups.size < 4) return lines
+        val header = groups.size - 4
+        val receipt = groups.takeLast(4)
+        val title = receipt.first().joinToString("") { it.text.trim() }
+        if (title != "支付或功" && (!PaymentPageRules.successTitle.matches(title) || receipt.all { it.size == 1 })) return lines
+        val joined = groups.take(header).flatten() + receipt.mapIndexed { index, row ->
+            for ((left, right) in row.zipWithNext()) {
+                val gap = right.left - (left.right ?: return lines)
+                val limit = minOf(left.height, right.height) / 2
+                if (gap !in -limit..limit) return lines
+                // 不将两个独立数字拼接成更大的金额。
+                if (left.text.trimEnd().lastOrNull()?.isDigit() == true &&
+                    right.text.trimStart().firstOrNull()?.isDigit() == true) return lines
+            }
+            val value = when {
+                index != 0 -> row.joinToString("") { it.text.trim() }
+                title == "支付或功" || title == "。支付成功" -> "支付成功"
+                else -> title
+            }
+            row.maxBy { it.height }.copy(text = value,
+                left = row.first().left, right = row.last().right)
+        }
+        val text = normalize(joined.map { it.text }).joinToString(" | ")
+        val compact = PaymentPageRules.compactPayment(text) ?: return lines
+        return if (compact.second > 0) joined else lines
+    }
+
+    fun correctImageLines(raw: List<Line>): List<Line> {
+        val lines = correctCompactRows(raw)
         val detail = lines.any { "全部账单" in it.text || "交易详情" in it.text || "账单详情" in it.text }
         val paid = lines.any { "支付成功" in it.text || "付款成功" in it.text }
         if (!paid) return lines
@@ -49,20 +80,35 @@ internal object ReceiptParser {
     fun imageDraft(lines: List<Line>, channel: String?, now: Long, liveOnly: Boolean = false,
         layout: PaymentLayout = PaymentLayout.analyze(lines)): Transaction? {
         if (layout.ambiguous) return null
-        val rows = readingOrder(lines)
+        val rows = layout.content ?: readingOrder(lines)
+        if (layout.reviewOnly) {
+            if (liveOnly || layout.amount == null && layout.merchant == null) return null
+            val direction = when {
+                rows.any { it == "收款成功" || it == "收款到账" } -> "income"
+                PaymentPageRules.liveResult(rows.joinToString(" | ")) -> "expense"
+                else -> ""
+            }
+            return Transaction(amount = layout.amount ?: 0.0, merchant = layout.merchant.orEmpty(), type = direction,
+                source = channel.orEmpty(), timestamp = 0L, dataSource = "ocr")
+        }
         val bill = draft(rows, channel, now, fromImage = true, imageAmount = layout.amount) ?: return null
         val text = normalize(rows).joinToString(" | ")
         val live = PaymentPageRules.liveResult(text)
         if (liveOnly && (!live || PaymentRules.parse(text, bill.source, "accessibility", now, null, layout.amount).bill == null)) return null
-        if (!live || "出站成功" in text || bill.type != "expense" || bill.merchant.isNotBlank()) return bill
-        val merchant = PaymentPageRules.merchantFromImage(lines, bill.amount)
-            ?: layout.merchant?.takeIf { layout.amount == bill.amount } ?: return bill
+        if (!live || "出站成功" in text || bill.merchant.isNotBlank()) return bill
+        val merchant = when (layout.amount) {
+            null -> PaymentPageRules.merchantFromImage(lines, bill.amount)
+            bill.amount -> layout.merchant
+            else -> null
+        } ?: return bill
         return bill.copy(merchant = merchant)
     }
 
+    private val wideDigits = Regex("[０-９]")
+
     fun normalize(lines: List<String>): List<String> {
         return lines.map {
-            it.trim().replace('−', '-').replace('－', '-').replace('–', '-').replace('—', '-').replace('＋', '+').replace('：', ':')
+            it.trim().replace(wideDigits) { (it.value[0] - '０').toString() }.replace('−', '-').replace('－', '-').replace('–', '-').replace('—', '-').replace('＋', '+').replace('：', ':')
                 .replace('．', '.').replace(Regex("""(?<=[\u4e00-\u9fff\d])\s+(?=[\u4e00-\u9fff])"""), "")
                 .replace(Regex("""\s*([:年月日./-])\s*"""), "$1")
         }.filter { it.isNotEmpty() }
@@ -72,10 +118,11 @@ internal object ReceiptParser {
     fun draft(lines: List<String>, channel: String?, now: Long, fromImage: Boolean = false,
         imageAmount: Double? = null): Transaction? {
         if (lines.size > 500 || lines.sumOf { it.length } > 16384) return null
-        val rows = normalize(lines)
+        val all = normalize(lines)
+        val rows = all.take(ReceiptContent.end(all))
         val text = rows.joinToString(" | ")
             .replace(Regex("""([+-])\s*\|\s*(?=[¥￥]?[\d,]+[.]\d{2})"""), "$1")
-        if (!evidence.containsMatchIn(text) || blocked.containsMatchIn(text)) return null
+        if (!evidence.containsMatchIn(text) || blocked.containsMatchIn(text) || ReceiptContent.incomplete(text)) return null
         // 推荐区的商户、单号和时间不能补入出站账单。
         if ("出站成功" in text) return PaymentRules.parse(text, channel.orEmpty(), "ocr", 0L, null).bill
         val orders = PaymentRules.order.findAll(text).map { it.groupValues[1] }.distinct().toList()

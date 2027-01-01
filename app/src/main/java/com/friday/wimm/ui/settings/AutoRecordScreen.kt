@@ -211,7 +211,7 @@ fun AutoRecordScreen(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                     Text(
-                        text = "仅在本机处理支付页面、点击侧边按钮时读取的当前应用文字和已授权的截图。诊断日志记录窗口名称、字段数量和识别结果。",
+                        text = "仅在本机处理支付页面、点击侧边按钮时读取的当前应用文字和已授权的截图。诊断日志记录窗口名称、字段数量和识别结果。可在支付诊断中分别开启原文记录和截图样本保存。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

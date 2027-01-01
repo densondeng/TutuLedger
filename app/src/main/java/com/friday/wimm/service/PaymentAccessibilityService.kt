@@ -449,7 +449,11 @@ class PaymentAccessibilityService : AccessibilityService() {
                             val now = System.currentTimeMillis()
                             val start = android.os.SystemClock.elapsedRealtime()
                             val result = withContext(Dispatchers.Default) {
-                                PaymentCapture.parse(ReceiptImport.readLines(bitmap), source, now, key)
+                                val analysis = ReceiptImport.analyzeImage(bitmap, this@PaymentAccessibilityService, trace)
+                                val parsed = PaymentCapture.parse(analysis.lines, source, now, key, analysis.layout)
+                                RecognitionSamples.save(this@PaymentAccessibilityService, trace, bitmap, analysis,
+                                    "自动截图第${attempt}次", source, parsed.bill, parsed.reason)
+                                parsed
                             }
                             val elapsed = android.os.SystemClock.elapsedRealtime() - start
                             PaymentDiagnostics.event(this@PaymentAccessibilityService, source,

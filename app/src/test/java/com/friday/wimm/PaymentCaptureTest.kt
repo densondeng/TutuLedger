@@ -41,8 +41,93 @@ class PaymentCaptureTest {
         assertEquals(name, bill.merchant)
     }
 
+    @Test fun roundIconBeforeSuccessKeepsTheStoreAndPrice() {
+        val rows = listOf("21:44 支", "o支付成功", "零食有鸣", "¥4.90", "完成")
+        for (title in listOf("o支付成功", "O支付成功", "o 支付成功", "0支付成功", "支付成功",
+            "oo支付成功", "◎ 支付成功！", "【支付成功】", "✅支付成功 ✓", "。○支付成功。", "★0 支付成功 ★")) {
+            val page = rows.map { if (it == "o支付成功") title else it }
+            val lines = ReceiptParser.correctImageLines(image(page))
+            val draft = requireNotNull(ReceiptParser.imageDraft(lines, "wechat", now))
+            val auto = requireNotNull(PaymentCapture.parse(lines, "wechat", now, "page_store").bill)
+            assertEquals(title, "零食有鸣", com.friday.wimm.service.PaymentLayout.analyze(lines).merchant)
+            assertEquals(4.90, draft.amount, 0.0)
+            assertEquals(4.90, auto.amount, 0.0)
+            assertEquals("expense", auto.type)
+            assertEquals("expense", draft.type)
+            assertEquals(0L, draft.timestamp)
+            assertEquals("零食有鸣", draft.merchant)
+            assertEquals("零食有鸣", auto.merchant)
+            assertEquals("零食有鸣" to 4.90, PaymentPageRules.compactPayment(page.joinToString(" | ")))
+            assertEquals("零食有鸣", ReceiptParser.imageDraft(lines, null, now)!!.merchant)
+        }
+        for (title in listOf("o支付失败", "o支付中", "o待支付", "o确认支付")) {
+            val invalid = rows.map { if (it == "o支付成功") title else it }
+            assertNull(PaymentCapture.parse(image(invalid), "wechat", now, "page_store").bill)
+        }
+        for (text in listOf("未支付成功", "尚未支付成功", "支付成功后领取奖励", "支付成功了吗", "¥3.00支付成功")) {
+            assertNull(text, PaymentPageRules.compactPayment("$text | 零食有鸣 | ¥4.90 | 完成"))
+        }
+        for (title in listOf("未支付成功", "尚未支付成功", "没有支付成功", "支付成功后", "是否支付成功", "支付成功了吗")) {
+            val invalid = image(rows.map { if (it == "o支付成功") title else it })
+            assertNull(title, PaymentCapture.parse(invalid, "wechat", now, "page_store").bill)
+            assertNull(title, ReceiptParser.imageDraft(invalid, "wechat", now))
+        }
+        assertNull(PaymentCapture.parse(image(rows + "¥6.00"), "wechat", now, "page_store").bill)
+    }
+
+    @Test fun shortMerchantOnCompactWechatReceipt() {
+        val lines = image(listOf("支付成功", "粮帮主", "¥7.50", "完成"))
+        val draft = requireNotNull(ReceiptParser.imageDraft(lines, "wechat", now))
+        assertEquals("粮帮主", draft.merchant)
+        assertEquals(7.50, draft.amount, 0.0)
+        assertEquals("expense", draft.type)
+        assertEquals(0L, draft.timestamp)
+        val bill = requireNotNull(PaymentCapture.parse(lines, "wechat", now, "page_one").bill)
+        assertEquals(draft.merchant, bill.merchant)
+        assertEquals(draft.amount, bill.amount, 0.0)
+        assertEquals(draft.type, bill.type)
+    }
+
+    @Test fun misreadSuccessRequiresACompleteUnambiguousImage() {
+        val rows = listOf("支付或功", "粮帮主", "¥7.50", "完成")
+        val corrected = ReceiptParser.correctImageLines(image(rows))
+        val bill = requireNotNull(PaymentCapture.parse(corrected, "wechat", now, "page_one").bill)
+        assertEquals("粮帮主", bill.merchant)
+        assertEquals(7.50, bill.amount, 0.0)
+        assertNull(ReceiptParser.draft(rows, "wechat", now))
+        for (invalid in listOf(rows.dropLast(1), rows + "¥2.00", listOf("¥2.00") + rows,
+            listOf("当前状态") + rows, listOf("待支付") + rows, listOf("支付失败") + rows,
+            listOf("支付中") + rows.drop(1), listOf("支付或功", "领取优惠", "¥7.50", "完成"))) {
+            val lines = image(invalid)
+            assertEquals(lines, ReceiptParser.correctImageLines(lines))
+            assertNull(PaymentCapture.parse(lines, "wechat", now, "page_one").bill)
+        }
+    }
+
+    @Test fun compactWechatReceiptWithSplitImageText() {
+        val lines = listOf(
+            ReceiptParser.Line("支付", 440, 200, 48, 536), ReceiptParser.Line("成功", 540, 201, 48, 636),
+            ReceiptParser.Line("粮", 480, 400, 40, 520), ReceiptParser.Line("帮主", 522, 400, 40, 602),
+            ReceiptParser.Line("¥7", 380, 600, 100, 490), ReceiptParser.Line(".50", 492, 603, 100, 690),
+            ReceiptParser.Line("完成", 480, 1800, 46, 575)
+        ).reversed()
+        val corrected = ReceiptParser.correctImageLines(lines)
+        val draft = requireNotNull(ReceiptParser.imageDraft(corrected, "wechat", now))
+        assertEquals("粮帮主", draft.merchant)
+        assertEquals(7.50, draft.amount, 0.0)
+        val bill = requireNotNull(PaymentCapture.parse(corrected, "wechat", now, "page_one").bill)
+        assertEquals(draft.merchant, bill.merchant)
+        assertEquals(draft.amount, bill.amount, 0.0)
+        val extra = ReceiptParser.Line("1", 340, 600, 100, 379)
+        val numbers = lines.map { if (it.text == "¥7") it.copy(text = "7") else it } + extra
+        assertEquals(numbers, ReceiptParser.correctImageLines(numbers))
+    }
+
     @Test fun onlyKnownPaymentWindowsTriggerCapture() {
         assertTrue(PaymentCapture.eligible("wechat", "WalletBrandUI"))
+        assertTrue(PaymentCapture.eligible("wechat", "WalletMerchantPayUI"))
+        assertFalse(PaymentCapture.eligible("alipay", "WalletMerchantPayUI"))
+        assertFalse(PaymentCapture.eligible("wechat", "WalletMerchantPayPasswordUI"))
         assertTrue(PaymentCapture.eligible("alipay", "NResPageActivity"))
         assertTrue(PaymentCapture.eligible("wechat", "WalletPayResultUI"))
         for (other in listOf("WalletPasswordUI", "PayResultLogin", "ChattingUI", "WalletCollectQrCodeUI",

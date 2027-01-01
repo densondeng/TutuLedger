@@ -359,7 +359,12 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         val values = ContentValues().apply {
             put("amountCents", transaction.amount.toCents())
             put("merchant", transaction.merchant)
-            put("categoryId", transaction.categoryId)
+            val suggested = transaction.suggestedCategory?.takeIf { transaction.categoryId == null }
+            val category = if (suggested != null) {
+                val name = merchantLabels()[transaction.merchant.trim()] ?: suggested
+                categoryId(db, name)
+            } else transaction.categoryId
+            put("categoryId", category)
             put("source", transaction.source)
             put("timestamp", transaction.timestamp)
             put("note", transaction.note)
@@ -522,7 +527,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             }
             val values = ContentValues()
             applyCategory(this, values, category, row.merchant)
-            insertTransaction(row.copy(categoryId = values.getAsLong("categoryId")))
+            insertTransaction(row.copy(categoryId = values.getAsLong("categoryId"),
+                suggestedCategory = row.suggestedCategory.takeIf { category == null }))
         }
         changed()
     }

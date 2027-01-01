@@ -73,20 +73,7 @@ internal object ReceiptImport {
     // 用户选择的图片通过系统授予的单个文件地址读取，不申请相册权限。
     suspend fun fromImage(context: Context, uri: Uri) {
         val trace = PaymentDiagnostics.event(context, "账单识别", "手动选择账单图片")
-        val bitmap = withContext(Dispatchers.IO) {
-            try {
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
-                options.inJustDecodeBounds = false
-                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 4096) {
-                    options.inSampleSize = options.inSampleSize * 2
-                }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            } catch (_: Exception) {
-                null
-            }
-        }
+        val bitmap = loadBitmap(context, uri)
         if (bitmap == null) {
             failure(context, null, trace, "图片无法读取，请重新选择账单截图")
             return
@@ -94,8 +81,48 @@ internal object ReceiptImport {
         recognize(context, bitmap, null, trace)
     }
 
-    internal fun readImage(bitmap: Bitmap, channel: String?, now: Long, liveOnly: Boolean = false): Transaction? {
-        return ReceiptParser.imageDraft(readLines(bitmap), channel, now, liveOnly)
+    internal suspend fun loadBitmap(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
+            options.inJustDecodeBounds = false
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 4096) {
+                options.inSampleSize = options.inSampleSize * 2
+            }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun readImage(bitmap: Bitmap, channel: String?, now: Long, liveOnly: Boolean = false,
+        context: Context? = null, trace: Long = 0, mode: String = "图片导入", onRejected: ((String) -> Unit)? = null): Transaction? {
+        val analysis = analyzeImage(bitmap, context, trace)
+        val (lines, layout) = analysis
+        val bill = ReceiptParser.imageDraft(lines, channel, now, liveOnly, layout)
+        if (context != null) RecognitionSamples.save(context, trace, bitmap, analysis, mode, channel, bill,
+            if (bill == null) "未生成账单" else "生成识别草稿")
+        if (bill == null && onRejected != null) {
+            val text = ReceiptParser.normalize(lines.map { it.text }).joinToString(" | ")
+            val hasDecimal = Regex("""\d+\.\d{2}(?!\d)""").containsMatchIn(text)
+            onRejected("文字块数=${lines.size} 支付完成页=${PaymentPageRules.liveResult(text)} " +
+                "含两位小数=$hasDecimal 金额有歧义=${layout.ambiguous}")
+        }
+        return bill
+    }
+
+    internal data class Analysis(val lines: List<ReceiptParser.Line>, val layout: PaymentLayout,
+        val raw: List<ReceiptParser.Line>, val weights: ScoreWeights, val words: MerchantWords = MerchantWords())
+
+    internal fun analyzeImage(bitmap: Bitmap, context: Context?, trace: Long): Analysis {
+        val raw = readLines(bitmap)
+        val lines = ReceiptParser.correctImageLines(raw)
+        val weights = if (context != null) PaymentDiagnostics.weights(context) else emptyMap()
+        val words = context?.let { PaymentDiagnostics.merchantWords(it) } ?: MerchantWords()
+        val layout = PaymentLayout.analyze(lines, weights, words)
+        if (context != null) PaymentDiagnostics.recordImage(context, trace, raw, layout)
+        return Analysis(lines, layout, raw, weights, words)
     }
 
     fun readLines(bitmap: Bitmap): List<ReceiptParser.Line> {
@@ -105,7 +132,7 @@ internal object ReceiptImport {
             val lines = text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
                 line.boundingBox?.let { box -> ReceiptParser.Line(line.text, box.left, box.centerY(), box.height(), box.right) }
             }
-            return ReceiptParser.correctImageLines(lines)
+            return lines
         } finally {
             client.close()
         }
@@ -120,7 +147,14 @@ internal object ReceiptImport {
         var failureReason = "未识别到单笔账单，请打开完整交易详情"
         val result = try {
             withContext(Dispatchers.IO) {
-                readImage(bitmap, channel, System.currentTimeMillis(), liveOnly = original != null)
+                readImage(bitmap, channel, System.currentTimeMillis(), liveOnly = original != null, context = context, trace = trace,
+                    mode = when {
+                        original != null -> "补全商户"
+                        captureSetting == ENABLE_CAPTURE -> "侧边截图"
+                        else -> "图片导入"
+                    }) { summary ->
+                    PaymentDiagnostics.event(context, "账单识别", "OCR 未生成账单 $summary", trace)
+                }
             }
         } catch (e: CancellationException) {
             throw e

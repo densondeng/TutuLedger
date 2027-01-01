@@ -14,7 +14,8 @@ internal object PaymentCapture {
     fun eligible(channel: String, window: String): Boolean {
         if (sensitiveWindow.containsMatchIn(window)) return false
         return when (channel) {
-            "wechat" -> window == "WalletBrandUI" || window == "RemittanceUI" || resultWindow.containsMatchIn(window)
+            "wechat" -> window == "WalletBrandUI" || window == "WalletMerchantPayUI" ||
+                window == "RemittanceUI" || resultWindow.containsMatchIn(window)
             "alipay" -> PaymentPageRules.isAlipayResult(channel, window) || resultWindow.containsMatchIn(window)
             else -> false
         }
@@ -22,18 +23,19 @@ internal object PaymentCapture {
 
     data class Result(val reason: String, val bill: Transaction? = null, val retry: Boolean = false)
 
-    fun parse(lines: List<ReceiptParser.Line>, channel: String, now: Long, key: String): Result {
-        val rows = ReceiptParser.readingOrder(lines)
+    fun parse(lines: List<ReceiptParser.Line>, channel: String, now: Long, key: String,
+        layout: PaymentLayout = PaymentLayout.analyze(lines)): Result {
+        val rows = layout.content ?: ReceiptParser.readingOrder(lines)
         if (rows.size > 500 || rows.sumOf { it.length } > 16384) return Result("页面内容过多")
         val text = ReceiptParser.normalize(rows).joinToString(" | ")
         if ("支付中" in text && !PaymentPageRules.excludesPayment(text.replace("支付中", ""))) {
             return Result("等待支付结束", retry = true)
         }
         if (PaymentPageRules.excludesPayment(text)) return Result("历史账单、敏感页面或未完成交易")
+        if (layout.reviewOnly) return Result(layout.reason, retry = true)
         if (!PaymentPageRules.liveResult(text)) return Result("未见支付完成标记", retry = true)
         // 自动入账沿用支付页的时间校验、单号和去重规则。图片草稿只用于交叉验证和补充商户。
-        val layout = PaymentLayout.analyze(lines)
-        if (layout.ambiguous) return Result("未找到唯一实付金额", retry = true)
+        if (layout.ambiguous) return Result(layout.reason.ifBlank { "未找到唯一实付金额" }, retry = true)
         val decision = PaymentRules.parse(text, channel, "accessibility", now, key, layout.amount)
         val bill = decision.bill ?: return Result(decision.reason, retry = decision.reason.contains("等待页面更新"))
         if (bill.amount <= 0) return Result("缺少明确金额", retry = true)

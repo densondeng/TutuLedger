@@ -50,11 +50,21 @@ internal fun DataTools(app: MyApplication, diagnostics: Boolean, onBack: () -> U
             withContext(Dispatchers.IO) { PaymentDiagnostics.export(app, uri) }
         }
     }
+    var samples by remember { mutableStateOf(false) }
+    if (samples) {
+        SampleLibrary(app) { samples = false }
+        return
+    }
+    var tuning by remember { mutableStateOf(false) }
+    if (tuning) {
+        RecognitionTuning(app) { tuning = false }
+        return
+    }
     var clear by remember { mutableStateOf(false) }
     SettingsDetail(if (diagnostics) "支付诊断" else "备份与恢复", onBack, backEnabled = !busy) {
         if (busy) LinearProgressIndicator()
         if (diagnostics) {
-            Text("遇到漏记或金额错误时，记下付款时间并尽快导出。日志仅保留近期记录，不包含截图和识别原文。",
+            Text("遇到漏记或金额错误时，记下付款时间并尽快导出。单独导出的文本日志不含截图。若曾开启原文记录，导出文件可能含姓名、商户、金额和单号，分享前请检查。",
                 style = MaterialTheme.typography.bodyMedium)
             Card {
                 SettingsRow("导出支付诊断日志", "查看页面读取、金额识别、去重和保存结果", !busy) {
@@ -63,7 +73,13 @@ internal fun DataTools(app: MyApplication, diagnostics: Boolean, onBack: () -> U
                 }
             }
             Card {
-                SettingsRow("清空支付诊断日志", "仅清理本机诊断记录，保留账单", !busy, destructive = true) { clear = true }
+                SettingsRow("清空支付诊断日志", "保留账单和单独保存的识别样本", !busy, destructive = true) { clear = true }
+            }
+            Card {
+                SettingsRow("截图样本与导出", "保存识别截图、核对结果、打包导出日志和样本", !busy) { samples = true }
+            }
+            Card {
+                SettingsRow("识别调试与打分", "开启原文日志、回放识别、调整金额和商户评分", !busy) { tuning = true }
             }
         } else {
             Text("换手机或恢复旧账本前，建议先做一次完整备份。备份文件未加密，请妥善保存。",

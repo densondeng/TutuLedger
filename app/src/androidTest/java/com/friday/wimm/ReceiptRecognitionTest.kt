@@ -30,6 +30,35 @@ import java.time.ZoneId
 class ReceiptRecognitionTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun bundledModelReadsCompactWechatPayment() {
+        val image = Bitmap.createBitmap(1080, 2200, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(image)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                textLocale = java.util.Locale.SIMPLIFIED_CHINESE
+                color = Color.rgb(7, 193, 96)
+                textSize = 54f
+            }
+            canvas.drawText("支付成功", 540f, 260f, paint)
+            paint.color = Color.BLACK
+            paint.textSize = 48f
+            canvas.drawText("粮帮主", 540f, 530f, paint)
+            paint.textSize = 136f
+            canvas.drawText("¥7.50", 540f, 720f, paint)
+            paint.textSize = 50f
+            paint.color = Color.rgb(7, 193, 96)
+            canvas.drawText("完成", 540f, 1950f, paint)
+            val bill = requireNotNull(ReceiptImport.readImage(image, "wechat", 1767225600000L))
+            assertEquals(7.50, bill.amount, 0.0)
+            assertEquals("粮帮主", bill.merchant)
+            assertEquals("expense", bill.type)
+        } finally {
+            image.recycle()
+        }
+    }
+
     @Test fun bundledModelReadsChineseReceipt() {
         val image = Bitmap.createBitmap(1080, 1600, Bitmap.Config.ARGB_8888)
         try {

@@ -11,7 +11,8 @@ data class Transaction(
     val type: String = "expense", // "expense" 或 "income"
     val transactionNo: String? = null, // 交易单号，用于文件导入去重
     val dataSource: String = "file", // 手动、文件、支付页面、账单识别或旧版通知记录
-    val fileId: Long = 0 // 关联的导入文件ID，0表示非文件导入
+    val fileId: Long = 0, // 关联的导入文件ID，0表示非文件导入
+    val suggestedCategory: String? = null // 识别阶段的建议，入库时转换为实际分类编号
 )
 
 val Transaction.displayOrder: String

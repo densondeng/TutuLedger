@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">图图记账本</string>
     <string name="app_author">tutu</string>
-    <string name="accessibility_service_description">检测微信和支付宝支付窗口。Android 14 及以上默认截取指定支付窗口，最多尝试 5 次，在本机识别后释放图片并根据结果记账。旧系统默认读取页面文字。点击侧边按钮可读取当前应用文字或按设置截图核对账单。</string>
+    <string name="accessibility_service_description">检测微信和支付宝支付窗口。Android 14 及以上默认截取指定支付窗口，最多尝试 5 次，在本机识别并根据结果记账，默认不保存截图，可在支付诊断中开启样本保存。旧系统默认读取页面文字。点击侧边按钮可读取当前应用文字或按设置截图核对账单。</string>
 </resources>

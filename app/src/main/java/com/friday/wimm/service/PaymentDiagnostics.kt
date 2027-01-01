@@ -37,6 +37,55 @@ object PaymentDiagnostics {
         return enabled.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == component }
     }
 
+    const val LOG_OCR = "log_ocr_text"
+    @Volatile internal var lastImageLines: List<ReceiptParser.Line> = emptyList()
+        private set
+
+    internal fun weights(context: Context): ScoreWeights {
+        val prefs = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+        return ScoreRule.entries.associateWith { prefs.getInt("ocr_score_$it", it.points).coerceIn(0, 100) }
+    }
+
+    internal fun merchantWords(context: Context): MerchantWords {
+        val prefs = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+        val defaults = MerchantWords()
+        return MerchantWords(prefs.getString("ocr_bonus_words", defaults.bonus) ?: defaults.bonus,
+            prefs.getString("ocr_penalty_words", defaults.penalty) ?: defaults.penalty)
+    }
+
+    internal fun saveWeights(context: Context, weights: ScoreWeights, words: MerchantWords = merchantWords(context)) {
+        val editor = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE).edit()
+        ScoreRule.entries.forEach { editor.putInt("ocr_score_$it", (weights[it] ?: it.points).coerceIn(0, 100)) }
+        editor.putString("ocr_bonus_words", words.bonus).putString("ocr_penalty_words", words.penalty).apply()
+    }
+
+    @Synchronized internal fun enableImageLog(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE).edit().putBoolean(LOG_OCR, enabled).apply()
+        if (!enabled) lastImageLines = emptyList()
+    }
+
+    @Synchronized internal fun recordImage(context: Context, trace: Long, raw: List<ReceiptParser.Line>, layout: PaymentLayout) {
+        val summary = "候选数=${layout.candidates.size} 判断=${layout.reason.ifBlank { "已确定金额和商户" }}"
+        val prefs = context.getSharedPreferences("wimm_prefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(LOG_OCR, false)) {
+            event(context, "账单识别", "OCR $summary", trace)
+            return
+        }
+        // 在纠错前记录文字与位置。禁止将密码页、验证码和安全码写入本机日志或回放。
+        if (RecognitionSamples.sensitivePage(raw)) {
+            lastImageLines = emptyList()
+            event(context, "账单识别", "OCR 敏感页面，跳过原文", trace)
+            return
+        }
+        lastImageLines = raw.take(500).map { it.copy(text = it.text.take(512)) }
+        val detail = lastImageLines.joinToString(" | ") {
+            "[${it.left},${it.center},${it.height},${it.right}] " + it.text.replace(Regex("[\r\n\t]"), " ")
+        }
+        val scores = layout.candidates.joinToString(" ") { "行${it.row + 1}=${it.exclusion.ifBlank { it.score.toString() }}" }
+        val suffix = if (detail.length > 32768 || raw.size > 500 || raw.any { it.text.length > 512 }) "…已截断" else ""
+        event(context, "账单识别", "OCR $summary $scores 原文=${detail.take(32768)}$suffix", trace)
+    }
+
     @Volatile private var failures = 0
 
     fun event(context: Context, source: String, step: String, trace: Long = counter.incrementAndGet()): Long {
@@ -62,6 +111,11 @@ object PaymentDiagnostics {
     }
 
     fun export(context: Context, uri: Uri) {
+        val log = snapshot(context)
+        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(log) }
+    }
+
+    internal fun snapshot(context: Context): String {
         val accessible = pageAccess(context)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         event(context, "系统", "导出时状态 页面授权=$accessible 页面服务=${observing.value} 侧边按钮=${buttonAvailable.value}" +
@@ -76,15 +130,16 @@ object PaymentDiagnostics {
                 if (f.exists()) f.readText() else ""
             }
         }.get()
-        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
-            it.appendLine("支付诊断 · Android " + android.os.Build.VERSION.RELEASE + " · 写入失败次数（本次运行） $failures")
-            it.appendLine("按时间和事件号排查。没有页面记录时，请检查无障碍授权、服务连接和日志时间范围。")
-            it.appendLine("时间（含时区）\t事件号\t来源\t处理结果")
-            it.write(snapshot)
+        return buildString {
+            appendLine("支付诊断 · Android " + android.os.Build.VERSION.RELEASE + " · 写入失败次数（本次运行） $failures")
+            appendLine("按时间和事件号排查。没有页面记录时，请检查无障碍授权、服务连接和日志时间范围。")
+            appendLine("时间（含时区）\t事件号\t来源\t处理结果")
+            append(snapshot)
         }
     }
 
-    fun clear(context: Context) {
+    @Synchronized fun clear(context: Context) {
+        lastImageLines = emptyList()
         writer.submit {
             for (name in listOf("payment.previous", "payment.log")) {
                 val f = File(context.noBackupFilesDir, name)
